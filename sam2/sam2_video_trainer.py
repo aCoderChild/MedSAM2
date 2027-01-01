@@ -452,6 +452,8 @@ class SAM2VideoTrainer(nn.Module):
         current_vision_feats = [
             x.flatten(2).permute(2, 0, 1) for x in features["backbone_fpn"]
         ]
+        feat_sizes = [tuple(x.shape[-2:]) for x in features["backbone_fpn"]]
+        current_vision_feats = self._apply_query_adapter(current_vision_feats, feat_sizes)
         current_vision_pos_embeds = [
             x.flatten(2).permute(2, 0, 1) for x in features["vision_pos_enc"]
         ]

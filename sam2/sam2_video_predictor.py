@@ -897,6 +897,8 @@ class SAM2VideoPredictor(SAM2Base):
             "backbone_fpn": backbone_out["backbone_fpn"].copy(),
             "vision_pos_enc": backbone_out["vision_pos_enc"].copy(),
         }
+        if "raw_fpn1" in backbone_out:
+            expanded_backbone_out["raw_fpn1"] = backbone_out["raw_fpn1"].expand(batch_size, -1, -1, -1)
         for i, feat in enumerate(expanded_backbone_out["backbone_fpn"]):
             expanded_backbone_out["backbone_fpn"][i] = feat.expand(
                 batch_size, -1, -1, -1

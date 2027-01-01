@@ -1,0 +1,14 @@
+{
+  "checkpoint": "checkpoints/MedSAM2_latest.pt",
+  "dataset_root": "data/CAMUS",
+  "input_resolution": 512,
+  "epochs": 30,
+  "patience": 5,
+  "batch_size": 64,
+  "lr": 0.001,
+  "weight_decay": 0.0001,
+  "seeds": [17, 29, 41],
+  "controls": ["raw_fpn2", "pca_fpn2", "pca_whiten_fpn2", "random_orthogonal_fpn2", "channel_shuffle_fpn2"],
+  "fit_pca_on": "training_patients_only",
+  "held_out_test_used": false
+}

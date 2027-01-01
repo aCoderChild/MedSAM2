@@ -1,0 +1,20 @@
+{
+  "checkpoint": "checkpoints/MedSAM2_latest.pt",
+  "sam2_config": "configs/sam2.1_hiera_t512.yaml",
+  "dataset_root": "data/CAMUS",
+  "output_root": "outputs/representation/complementarity",
+  "input_resolution": 512,
+  "device": "auto",
+  "seeds": [
+    17,
+    29,
+    41
+  ],
+  "epochs": 30,
+  "patience": 5,
+  "min_delta": 0.0001,
+  "batch_size": 64,
+  "lr": 0.001,
+  "weight_decay": 0.0001,
+  "bootstrap_seed": 20261229
+}

@@ -19,6 +19,13 @@ from sam2.modeling.sam2_utils import get_1d_sine_pe, MLP, select_closest_cond_fr
 NO_OBJ_SCORE = -1024.0
 
 
+class QueryFeatures(list):
+    """Keep the raw lateral feature paired with its own frame, including cache hits."""
+    def __init__(self, levels, raw_fpn1):
+        super().__init__(levels)
+        self.raw_fpn1 = raw_fpn1
+
+
 class SAM2Base(torch.nn.Module):
     def __init__(
         self,
@@ -180,6 +187,8 @@ class SAM2Base(torch.nn.Module):
 
         self._build_sam_heads()
         self.max_cond_frames_in_attn = max_cond_frames_in_attn
+        # Optional Phase III.1 current-query adapter. It is unset for native M0.
+        self.query_adapter = None
 
         # Model compilation
         if compile_image_encoder:
@@ -197,6 +206,35 @@ class SAM2Base(torch.nn.Module):
     @property
     def device(self):
         return next(self.parameters()).device
+
+    def set_query_adapter(self, adapter):
+        """Attach a trainable adapter at the current FPN2 query boundary."""
+        self.query_adapter = adapter
+        return self
+
+    def _apply_query_adapter(self, current_vision_feats, feat_sizes):
+        """Apply an optional adapter while preserving native token layout."""
+        if self.query_adapter is None:
+            return current_vision_feats
+        if len(current_vision_feats) < 2:
+            raise RuntimeError("Phase III.1 adapters require FPN1 and FPN2")
+        fpn1_tokens, fpn2_tokens = current_vision_feats[-2], current_vision_feats[-1]
+        fpn1 = fpn1_tokens.permute(1, 2, 0).reshape(
+            fpn1_tokens.shape[1], fpn1_tokens.shape[2], *feat_sizes[-2]
+        )
+        fpn2 = fpn2_tokens.permute(1, 2, 0).reshape(
+            fpn2_tokens.shape[1], fpn2_tokens.shape[2], *feat_sizes[-1]
+        )
+        if getattr(self.query_adapter, "mode", None) == "M3a_pre":
+            fpn1 = current_vision_feats.raw_fpn1
+        enriched = self.query_adapter(fpn1, fpn2)
+        if enriched.shape != fpn2.shape:
+            raise RuntimeError(
+                f"query adapter changed FPN2 shape: {tuple(fpn2.shape)} -> {tuple(enriched.shape)}"
+            )
+        out = list(current_vision_feats)
+        out[-1] = enriched.flatten(2).permute(2, 0, 1)
+        return out
 
     def forward(self, *args, **kwargs):
         raise NotImplementedError(
@@ -467,6 +505,8 @@ class SAM2Base(torch.nn.Module):
     def forward_image(self, img_batch: torch.Tensor):
         """Get the image feature on the input batch."""
         backbone_out = self.image_encoder(img_batch)
+        if getattr(self.query_adapter, "mode", None) == "M3a_pre":
+            backbone_out["raw_fpn1"] = backbone_out["backbone_fpn"][1]
         if self.use_high_res_features_in_sam:
             # precompute projected level 0 and level 1 features in SAM decoder
             # to avoid running it again on every SAM click
@@ -492,6 +532,8 @@ class SAM2Base(torch.nn.Module):
         vision_feats = [x.flatten(2).permute(2, 0, 1) for x in feature_maps]
         vision_pos_embeds = [x.flatten(2).permute(2, 0, 1) for x in vision_pos_embeds]
 
+        if "raw_fpn1" in backbone_out:
+            vision_feats = QueryFeatures(vision_feats, backbone_out["raw_fpn1"])
         return backbone_out, vision_feats, vision_pos_embeds, feat_sizes
 
     def _prepare_memory_conditioned_features(
@@ -738,6 +780,7 @@ class SAM2Base(torch.nn.Module):
         prev_sam_mask_logits,
     ):
         current_out = {"point_inputs": point_inputs, "mask_inputs": mask_inputs}
+        current_vision_feats = self._apply_query_adapter(current_vision_feats, feat_sizes)
         # High-resolution feature maps for the SAM head, reshape (HW)BC => BCHW
         if len(current_vision_feats) > 1:
             high_res_features = [

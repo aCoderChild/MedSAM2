@@ -1,0 +1,14 @@
+{
+  "checkpoint": "checkpoints/MedSAM2_US_Heart.pt",
+  "sam2_config": "configs/sam2.1_hiera_t512.yaml",
+  "dataset_root": "data/CAMUS",
+  "output_root": "outputs/representation/discriminability_full",
+  "input_resolution": 512,
+  "matched_grid": 32,
+  "purity_threshold": 0.80,
+  "max_tokens_per_frame_class": 32,
+  "seed": 20261229,
+  "knn_k": 5,
+  "device": "cpu",
+  "smoke_patients": ["patient0001", "patient0002", "patient0003", "patient0004", "patient0005"]
+}

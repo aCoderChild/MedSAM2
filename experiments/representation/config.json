@@ -1,0 +1,14 @@
+{
+  "checkpoint": "checkpoints/MedSAM2_US_Heart.pt",
+  "sam2_config": "configs/sam2.1_hiera_t512.yaml",
+  "dataset_root": "data/CAMUS",
+  "output_root": "outputs/representation/camus_pilot",
+  "split": "train",
+  "patients": ["patient0001", "patient0002", "patient0003", "patient0004", "patient0005"],
+  "input_resolution": 512,
+  "phases": ["ED", "ES"],
+  "device": "cpu",
+  "pca_components": 3,
+  "pca_max_vectors_per_location": 1000000,
+  "determinism_tolerance": 1e-6
+}

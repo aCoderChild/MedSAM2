@@ -11,3 +11,9 @@ _C.*
 outputs/*
 checkpoints/*.pt
 *.pt
+
+experiments/representation/__pycache__/
+
+# Local CAMUS data and per-run training records
+/data/CAMUS/
+/checkpoints/*/training_history.json
