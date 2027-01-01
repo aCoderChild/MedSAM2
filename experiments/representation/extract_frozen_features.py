@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
-import io
 import json
 from pathlib import Path
 import sys
@@ -21,48 +20,26 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 import numpy as np
 from experiments.common.feature_cache import frozen_pyramid, decoder_maps
-import pyarrow.parquet as pq
-from PIL import Image
 import torch
 from sklearn.decomposition import PCA
 from sam2.build_sam import build_sam2
 
-MEAN = torch.tensor([0.485, 0.456, 0.406], dtype=torch.float32)[:, None, None]
-STD = torch.tensor([0.229, 0.224, 0.225], dtype=torch.float32)[:, None, None]
-
-
-def sha256(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for b in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(b)
-    return h.hexdigest()
+from experiments.common.camus import read_split, image_data, mask_data
+from experiments.common.feature_cache import digest as sha256
 
 
 def image_tensor(data, resolution):
-    im = Image.open(io.BytesIO(data)).convert("RGB")
-    original_hw = (im.height, im.width)
-    arr = np.asarray(im.resize((resolution, resolution)))
-    x = torch.from_numpy(arr.copy()).permute(2, 0, 1).float() / 255.0
-    return (x - MEAN) / STD, original_hw, im
+    x, im = image_data(data, resolution)
+    return x, (im.height, im.width), im
 
 
 def nearest_mask(data, resolution):
-    im = Image.open(io.BytesIO(data)).convert("L")
-    arr = np.asarray(
-        im.resize((resolution, resolution), resample=Image.Resampling.NEAREST),
-        dtype=np.uint8,
-    )
-    return arr, (im.height, im.width)
+    mask, im = mask_data(data, resolution)
+    return mask.numpy(), (im.height, im.width)
 
 
 def collect_rows(cfg):
-    files = sorted(
-        (Path(cfg["dataset_root"]) / "ed_es").glob(f"{cfg['split']}-*.parquet")
-    )
-    rows = []
-    for p in files:
-        rows.extend(pq.read_table(p).to_pylist())
+    rows = read_split(Path(cfg["dataset_root"]) / "ed_es", cfg["split"])
     selected = set(cfg["patients"])
     rows = [
         r

@@ -11,7 +11,7 @@ from pathlib import Path
 from select_propagation_frames import select
 from experiments.common.run_state import signature, training_inputs
 from experiments.common.feature_cache import digest
-from experiments.common.metrics import foreground_macro_dice
+from evaluation_resume import fingerprint
 from evaluate_unique_frame_grid import score, mask
 from instrument_memory_pathways import Trace, propagate
 from probe_anatomical_content import probes, grid
@@ -94,7 +94,6 @@ def outcomes(model, images, ed, es, a):
     y = mask(es)
     for (scheme, cell), pred in results.items():
         row = score(pred, es)
-        row["foreground_macro_dice"] = foreground_macro_dice(row)
         row["deformation"] = 1 - 2 * ((ed == y) & (y > 0)).sum() / (
             (ed > 0).sum() + (y > 0).sum()
         )
@@ -130,6 +129,7 @@ def main(out, seed):
             )
         )
     )
+    model_digest = fingerprint(model)
     inputs = [training_inputs(base.CONFIG, rows) for rows in sequences.values()]
     for mode in ([N] if seed == 17 else []) + [C, P, A, W]:
         name = N if mode == N else f"{mode}_seed{seed}"
@@ -146,7 +146,7 @@ def main(out, seed):
             seed,
             idx.tolist(),
             inputs,
-            base.SHA,
+            model_digest,
             weights.hexdigest(),
         )
         info = target / "inputs.json"

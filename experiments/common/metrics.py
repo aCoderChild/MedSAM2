@@ -100,6 +100,8 @@ def metrics(pred, gt, spacing, tol=2.0, prepared=None):
     out["hard_background_fpr"] = (
         float(np.mean((pred[band] > 0))) if band.any() else np.nan
     )
+    out["foreground_macro_dice"] = foreground_macro_dice(out)
+    # Keep historical five-label columns for archived consumers.
     out["macro_dice"] = float(np.mean([out[f"{n}_dice"] for n in METRIC_CLASSES]))
     out["macro_nsd"] = float(np.mean([out[f"{n}_nsd"] for n in METRIC_CLASSES]))
     return out

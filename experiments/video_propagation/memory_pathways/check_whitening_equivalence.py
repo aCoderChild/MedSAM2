@@ -17,7 +17,9 @@ def fold(layer, mu, T):
 def run():
     torch.set_num_threads(4)
     torch.manual_seed(17)
-    meta = json.loads((CACHE / "metadata.json").read_text())
+    from analyze_cached_feature_sources import archived_endpoint_cache
+
+    meta = archived_endpoint_cache(CACHE)
     assert meta["checkpoint_sha256"] == base.SHA
     x = bank(meta, "train", 17)["R4"]
     mu, T = base.whiten(*base.axes(x))

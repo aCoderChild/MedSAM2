@@ -100,7 +100,9 @@ else:
             and len(s["history"]) == (2 if smoke else 4000)
         )
         assert all(torch.isfinite(v).all() for v in s["adapter"].values())
-        print(name, "smoke", smoke, (dest / "resources.json").read_text(), flush=True)
+        resources = dest / "resources.json"
+        if resources.exists():
+            print(name, "smoke", smoke, resources.read_text(), flush=True)
 
     for mode in modes:
         train(mode, 0, True)

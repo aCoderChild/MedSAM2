@@ -14,6 +14,22 @@ CACHE = Path("outputs/temporal_correspondence/ii23/cache")
 OUT = ROOT / "cached_probe"
 
 
+def archived_endpoint_cache(folder):
+    """Only the frozen II.23 snapshot lacks the current completion manifest."""
+    from experiments.common.feature_cache import digest
+
+    expected = {
+        "fpn0.npy": "ad960b9412e9b86041ee71b8a49c4c2b67a749148f76d1e47fc8544665251e4e",
+        "fpn1.npy": "e8f381855c16bcaf61110439c3d605cb92235f255cf9e3338ede7195acd34176",
+        "fpn2.npy": "a726ef2f8cd5b3de88dc841ba129de7030118d01cbbe5b9f93ca494f56556084",
+        "labels512.npy": "c9b30f19f6dc07059cdc326d7db66acef4a9e09287fabb4f6becad01f1bcd063",
+        "metadata.json": "364fa6e9a538cd06982a0b2017e869018f7bf757d4a51137a734a0320afeb78d",
+    }
+    if any(digest(folder / name) != sha for name, sha in expected.items()):
+        raise ValueError("Unrecognized historical endpoint cache")
+    return json.loads((folder / "metadata.json").read_text())
+
+
 def bank(meta, split, seed):
     membership = pd.read_csv(ROOT / "configurations" / f"{split}_membership.csv")
     keys = [
@@ -61,7 +77,7 @@ def knn(x, z, labels):
 def main():
     torch.set_num_threads(4)
     OUT.mkdir(exist_ok=True)
-    meta = json.loads((CACHE / "metadata.json").read_text())
+    meta = archived_endpoint_cache(CACHE)
     assert (
         meta["manual_only"]
         and meta["checkpoint_sha256"]

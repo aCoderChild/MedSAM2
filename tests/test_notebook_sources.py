@@ -34,6 +34,13 @@ import pytest
     ],
 )
 def test_private_package(tmp_path, script, args):
+    if (
+        args == ["eval"]
+        and not Path(
+            "outputs/native_propagation/phase_iii2/configurations/verified.csv"
+        ).is_file()
+    ):
+        pytest.skip("Private verified adapter manifest is unavailable")
     args = [str(tmp_path / "reference") if a == "TARGET" else a for a in args]
     subprocess.run(
         [sys.executable, f"experiments/{script}.py", *args],

@@ -132,7 +132,9 @@ def probes(data, out, device="cpu", reads_only=False):
 @torch.no_grad()
 def cached():
     torch.set_num_threads(4)
-    meta = json.loads((CACHE / "metadata.json").read_text())
+    from analyze_cached_feature_sources import archived_endpoint_cache
+
+    meta = archived_endpoint_cache(CACHE)
     assert meta["checkpoint_sha256"] == base.SHA
     lookup = {tuple(r[:4]): i for i, r in enumerate(meta["rows"])}
     arrays = [

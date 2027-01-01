@@ -187,6 +187,7 @@ def diagnostic(model, seqs, name, out):
 
 def main(out):
     from memory_pathways import evaluation_resume as recovery
+    from experiments.common.run_state import signature as run_signature, training_inputs
 
     progress = out / "eval_progress"
     progress.mkdir(exist_ok=True)
@@ -200,6 +201,20 @@ def main(out):
     assert len(ends) == 200
     train = probe.t.load_sequences(probe.DATA, "train")[:10]
     assert not {k[0] for k, *_ in train} & {k[0] for k, *_ in val}
+    # Bind replay to cine pixels and the separately stored manual endpoint masks and spacing.
+    endpoints = [
+        (key, [ends[(*key, phase)] for phase in ("ED", "ES")], ed, es)
+        for key, _, ed, es in val
+    ]
+    inputs = run_signature(
+        training_inputs(probe.CONFIG, val),
+        training_inputs(probe.CONFIG, endpoints),
+        [
+            (row["spacing_y"], row["spacing_x"])
+            for _, rows, _, _ in endpoints
+            for row in rows
+        ],
+    )
     model = probe.predictor("cuda")
     records = []
     resources = []
@@ -225,7 +240,7 @@ def main(out):
             adapter.load_state_dict(state["adapter"])
             assert all(torch.isfinite(x).all() for x in adapter.state_dict().values())
         model.set_query_adapter(None if adapter is None else adapter.cuda().eval())
-        signature = recovery.fingerprint(model)
+        signature = run_signature(recovery.fingerprint(model), inputs)
         for protocol in BLOCKS:
             block = progress / f"{name}_{protocol}.json"
             saved = recovery.load(
