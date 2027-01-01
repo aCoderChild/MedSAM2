@@ -13,6 +13,7 @@ import sys
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path: sys.path.insert(0, str(REPO_ROOT))
 import numpy as np
+from experiments.common.feature_cache import frozen_pyramid,decoder_maps
 import pyarrow.parquet as pq
 from PIL import Image
 import torch
@@ -58,16 +59,10 @@ def collect_rows(cfg):
 
 def feature_dict(model,x):
     with torch.inference_mode():
-        hiera=model.image_encoder.trunk(x)
-        fpn_all,pos=model.image_encoder.neck(hiera)
-        fpn=fpn_all[:-model.image_encoder.scalp] if model.image_encoder.scalp else fpn_all
+        hiera,fpn=frozen_pyramid(model,x)
         raw={f'stage{i+1}':z for i,z in enumerate(hiera)}
         pre={f'level{i}':z for i,z in enumerate(fpn)}
-        dec={
-            'high_res_s0':model.sam_mask_decoder.conv_s0(fpn[0]),
-            'high_res_s1':model.sam_mask_decoder.conv_s1(fpn[1]),
-            'image_embedding':fpn[-1],
-        }
+        dec=decoder_maps(model,fpn)
     return {'raw_hiera':raw,'pre_projection_fpn':pre,'decoder_facing':dec}, hiera, fpn, dec
 
 

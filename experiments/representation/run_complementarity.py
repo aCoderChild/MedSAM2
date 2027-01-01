@@ -37,28 +37,28 @@ def write_csv(path, rows):
         w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
 
 from experiments.common.camus import split_indices
+from experiments.common.feature_cache import manifest,frozen_pyramid,validate_cache,write_metadata
 def pooled_cache(cfg, out, device, rows):
     cache = Path(out)/'cache'; cache.mkdir(parents=True, exist_ok=True)
-    meta_path = cache/'metadata.json'
-    key = [[r['split'],r['patient_id'],r['view'],r['phase'],r['frame_index']] for r in rows]
-    expected = {'n':len(rows), 'resolution':int(cfg.get('input_resolution',512)), 'rows':key,
-                'checkpoint':cfg['checkpoint'], 'checkpoint_sha256':sha256(cfg['checkpoint']),
-                'grid':32, 'dtype':'float16'}
-    if meta_path.exists():
-        old=json.loads(meta_path.read_text())
-        if all(old.get(k)==v for k,v in expected.items()) and all((cache/f'{n}.npy').exists() for n in ('fpn0','fpn1','fpn2','labels512')):
-            return cache, old
+    n=len(rows)
+    shapes={k:(n,256,32,32) for k in ("fpn0","fpn1","fpn2")}
+    shapes["labels512"]=(n,512,512)
+    expected=manifest(cfg,rows,shapes)
+    if expected["resolution"]!=512:raise ValueError("Expected 512px inputs")
+    expected.update(grid=32,dtype="float16",manual_only=True)
+    meta_path=cache/"metadata.json"
+    if validate_cache(cache,expected,meta_path.name):return cache,json.loads(meta_path.read_text())
+    meta_path.unlink(missing_ok=True)
     model=build_sam2(cfg['sam2_config'],cfg['checkpoint'],device=device,apply_postprocessing=False)
     model.eval(); model.requires_grad_(False)
     h=hashlib.sha256()
     for t in model.image_encoder.state_dict().values(): h.update(t.detach().cpu().contiguous().numpy().tobytes())
     enc_sha=h.hexdigest()
-    n=len(rows); mm={k:np.lib.format.open_memmap(cache/f'{k}.npy',mode='w+',dtype='float16' if k!='labels512' else 'uint8',shape=((n,256,32,32) if k!='labels512' else (n,512,512))) for k in ('fpn0','fpn1','fpn2','labels512')}
+    mm={k:np.lib.format.open_memmap(cache/f"{k}.npy",mode="w+",dtype=expected["dtypes"][k],shape=shape) for k,shape in shapes.items()}
     with torch.inference_mode():
         for i,r in enumerate(rows):
             x,im=image_data(r['image']['bytes'],512); mask,_=mask_data(r['mask']['bytes'],512)
-            hiera=model.image_encoder.trunk(x[None].to(device)); fs,_=model.image_encoder.neck(hiera)
-            fs=fs[:-model.image_encoder.scalp] if model.image_encoder.scalp else fs
+            _,fs=frozen_pyramid(model,x[None].to(device))
             assert [list(t.shape[-3:]) for t in fs]==[[256,128,128],[256,64,64],[256,32,32]]
             for j,t in enumerate(fs):
                 mm[f'fpn{j}'][i]=F.adaptive_avg_pool2d(t.float(),(32,32))[0].cpu().numpy().astype('float16')
@@ -69,30 +69,23 @@ def pooled_cache(cfg, out, device, rows):
     for t in model.image_encoder.state_dict().values(): h2.update(t.detach().cpu().contiguous().numpy().tobytes())
     assert enc_sha==h2.hexdigest()
     meta={**expected,'encoder_sha256':enc_sha,'shapes':{k:list(v.shape) for k,v in mm.items()},'manual_only':True}
-    meta_path.write_text(json.dumps(meta,indent=2)); return cache,meta
+    write_metadata(cache,meta,meta_path.name); return cache,meta
 
-def load_features(cache, cfg, train_idx):
-    raw={k:np.load(Path(cache)/f'{k}.npy',mmap_mode='r') for k in ('fpn0','fpn1','fpn2')}
-    pca_meta={}
-    out={}
-    for spec in ALL_SPECS:
-        if not spec.capacity_controlled: continue
-        dims=[256//len(spec.sources)]*len(spec.sources); dims[-1]+=256-sum(dims)
-        parts=[]
-        for src,d in zip(spec.sources,dims):
-            arr=np.asarray(raw[src],dtype='float32')
-            params=fit_pca(arr,train_idx,out_dim=d,seed=20261230+len(src),max_tokens=50000)
-            pp=Path(cache)/f'{spec.name}_{src}_pca.json'; save_pca(pp,params)
-            # transform works on N,C,H,W and returns N,d,H,W
-            parts.append(transform(arr,params).astype('float16'))
-            pca_meta[f'{spec.name}:{src}']={'out_dim':d,'path':str(pp)}
-        out[spec.name]=np.concatenate(parts,axis=1)
-    for name in ('A1_fpn0_pooled','A2_fpn1_pooled','A3_fpn2_native'):
-        src=name.split('_')[1]; out[name]=raw[src]
-    for name,sources in [('A4_fpn0_fpn1',('fpn0','fpn1')),('A5_fpn0_fpn2',('fpn0','fpn2')),('A6_fpn1_fpn2',('fpn1','fpn2')),('A7_fpn0_fpn1_fpn2',('fpn0','fpn1','fpn2'))]:
-        out[name]=np.concatenate([raw[s] for s in sources],axis=1)
-    out['B1_fpn2_control']=out['A3_fpn2_native']
-    return out,pca_meta
+def features_for(spec,cache,train_idx,pca_meta):
+    """Materialize one candidate at a time. PCA fits training tokens only."""
+    raw=[np.load(cache/f"{src}.npy",mmap_mode="r") for src in spec.sources]
+    if not spec.capacity_controlled:
+        return raw[0] if len(raw)==1 else np.concatenate(raw,axis=1)
+    dims=[256//len(raw)]*len(raw)
+    dims[-1]+=256-sum(dims)
+    parts=[]
+    for src,features,dim in zip(spec.sources,raw,dims):
+        params=fit_pca(features,train_idx,out_dim=dim,seed=20261230+len(src),max_tokens=50000)
+        pp=cache/f"{spec.name}_{src}_pca.npz"
+        save_pca(pp,params)
+        parts.append(transform(features,params).astype("float16"))
+        pca_meta[f"{spec.name}:{src}"]={"out_dim":dim,"path":str(pp)}
+    return np.concatenate(parts,axis=1)
 
 class Probe(nn.Module):
     def __init__(self,c): super().__init__(); self.head=nn.Conv2d(c,4,1)
@@ -142,15 +135,17 @@ def main():
     ap=argparse.ArgumentParser(); ap.add_argument('--config',type=Path,default=Path('experiments/representation/complementarity_config_latest.json')); ap.add_argument('--output-root',type=Path); ap.add_argument('--device',default=None); ap.add_argument('--resume',action='store_true'); ap.add_argument('--smoke-test',action='store_true'); args=ap.parse_args(); cfg=json.loads(args.config.read_text()); out=Path(args.output_root or cfg['output_root']); device=args.device or cfg.get('device','auto'); device='cuda' if device=='auto' and torch.cuda.is_available() else device; rows=rows_from_camus(cfg['dataset_root']);
     if args.smoke_test:
         pts=sorted({r['patient_id'] for r in rows if r['split']=='train'})[:5]+sorted({r['patient_id'] for r in rows if r['split']=='validation'})[:2]; rows=[r for r in rows if r['patient_id'] in pts]; cfg.update(epochs=2,patience=2,batch_size=8)
-    cache,cache_meta=pooled_cache(cfg,out,device,rows); tr,va=split_indices(rows); labels=np.load(cache/'labels512.npy',mmap_mode='r'); feats,pca_meta=load_features(cache,cfg,tr); all_hist=[]; all_metrics=[]; specs=[s for s in ALL_SPECS if s.name!='B1_fpn2_control']
+    cache,cache_meta=pooled_cache(cfg,out,device,rows); tr,va=split_indices(rows); labels=np.load(cache/'labels512.npy',mmap_mode='r'); pca_meta={}; all_hist=[]; all_metrics=[]; specs=[s for s in ALL_SPECS if s.name!='B1_fpn2_control']
     for spec in specs:
+        features=features_for(spec,cache,tr,pca_meta)
         for seed in SEEDS[:1] if args.smoke_test else SEEDS:
             run_dir=out/spec.name/'checkpoints'; bestp=run_dir/f'{spec.name}_seed{seed}.pt'; lastp=run_dir/f'{spec.name}_seed{seed}_last.pt'
             if bestp.exists() and lastp.exists():
                 payload=torch.load(bestp,map_location=device,weights_only=False); h=[]; print(f'{spec.name} seed={seed} already complete, skipping',flush=True)
             else:
-                payload,h=train_one(spec.name,seed,feats[spec.name],labels,rows,cfg,out,device,args.resume)
-            all_hist.extend(h); all_metrics.extend(evaluate(spec.name,seed,payload,feats[spec.name],labels,rows,va,device))
+                payload,h=train_one(spec.name,seed,features,labels,rows,cfg,out,device,args.resume)
+            all_hist.extend(h); all_metrics.extend(evaluate(spec.name,seed,payload,features,labels,rows,va,device))
+        del features
     # B1 is the capacity-controlled label for the exact A3 control and reuses
     # its checkpoint and predictions without a second training run.
     for r in list(all_metrics):

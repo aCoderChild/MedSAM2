@@ -18,12 +18,7 @@ from sam2.build_sam import build_sam2
 REPO=Path(__file__).resolve().parents[2]
 from experiments.common.camus import rows_from_camus, image_data, gray_data, mask_data, split_indices, MEAN as MEAN, STD as STD
 from experiments.common.metrics import LABELS as LABELS, METRIC_CLASSES as METRIC_CLASSES, metrics, prepare_gt
-def sha256(p):
- h=hashlib.sha256();
- with open(p,'rb') as f:
-  for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
- return h.hexdigest()
-
+from experiments.common.feature_cache import digest as sha256, frozen_pyramid, manifest, validate_cache, write_metadata, array_valid
 def encoder_digest(model):
  h=hashlib.sha256()
  assert not model.training and not any(p.requires_grad for p in model.parameters())
@@ -33,32 +28,26 @@ def encoder_digest(model):
 
 def build_cache(cfg,out,device,rows=None):
  cache=out/'cache'; cache.mkdir(parents=True,exist_ok=True); rows=rows if rows is not None else rows_from_camus(cfg['dataset_root']); n=len(rows); res=int(cfg['input_resolution'])
- meta_path=cache/'cache_metadata.json'; expected={'n':n,'resolution':res,'checkpoint':cfg['checkpoint'],'checkpoint_sha256':sha256(cfg['checkpoint']),'level2_only':cfg.get('level2_only',False),'cache_features':cfg.get('cache_features'),'rows':[[r['split'],r['patient_id'],r['view'],r['phase'],r['frame_index']] for r in rows]}
- if meta_path.exists():
-  old=json.loads(meta_path.read_text())
-  if all(old.get(k)==v for k,v in expected.items()) and old.get('encoder_sha256') and not cfg.get('rebuild'):
-   valid=True
-   for key,shape in old.get('shapes',{}).items():
-    p=cache/f'{key}.npy'
-    dtype=np.dtype('uint8' if key=='labels512' else 'float16')
-    valid &= p.exists() and p.stat().st_size >= int(np.prod(shape))*dtype.itemsize
-   if valid:
-    return rows,cache
-   print('Incomplete feature cache detected. Rebuilding it.')
- model=build_sam2(cfg['sam2_config'],cfg['checkpoint'],device=device,apply_postprocessing=False); model.eval(); model.requires_grad_(False)
+ classification=cfg.get("level2_only",False)
  shapes={'fpn_level0':(n,256,128,128),'fpn_level1':(n,256,64,64),'fpn_level2':(n,256,32,32),'labels512':(n,res,res),'coordinates32':(n,2,32,32),'intensity32':(n,2,32,32)}
- before=encoder_digest(model)
- if expected['level2_only']: shapes={k:shapes[k] for k in ('fpn_level2','labels512')}
+ if classification: shapes={k:shapes[k] for k in ('fpn_level2','labels512')}
  if cfg.get('cache_features'):
   keep=set(cfg['cache_features'])|{'labels512'}
   shapes={k:v for k,v in shapes.items() if k in keep}
+ expected=manifest(cfg,rows,shapes)
+ expected.update(level2_only=classification,cache_features=cfg.get("cache_features"))
+ if not cfg.get("rebuild") and validate_cache(cache,expected) and (cache/"rows.csv").is_file():return rows,cache
+ (cache/"cache_metadata.json").unlink(missing_ok=True)
+ for derived in cache.glob("fpn_level*_matched32.npy"):derived.unlink()
+ model=build_sam2(cfg['sam2_config'],cfg['checkpoint'],device=device,apply_postprocessing=False); model.eval(); model.requires_grad_(False)
+ before=encoder_digest(model)
  mm={k:np.lib.format.open_memmap(cache/f'{k}.npy',mode='w+',dtype='float16' if k not in ('labels512',) else 'uint8',shape=shape) for k,shape in shapes.items()}
  with (cache/'rows.csv').open('w',newline='') as f:
   fields=['index','split','patient_id','view','phase','frame_index','original_height','original_width','spacing_x','spacing_y']; w=csv.DictWriter(f,fieldnames=fields); w.writeheader()
   for i,r in enumerate(rows):
    x,im=image_data(r['image']['bytes'],res); gray,_=gray_data(r['image']['bytes'],res); mask,origmask=mask_data(r['mask']['bytes'],res)
    with torch.inference_mode():
-    hiera=model.image_encoder.trunk(x[None].to(device)); fpn_all,_=model.image_encoder.neck(hiera); fpn=fpn_all[:-model.image_encoder.scalp] if model.image_encoder.scalp else fpn_all
+    _,fpn=frozen_pyramid(model,x[None].to(device))
    assert im.size==origmask.size and set(np.unique(mask.numpy()))=={0,1,2,3}
    expected['fpn_shapes']=[list(t.shape) for t in fpn]
    assert expected['fpn_shapes']==[[1,256,g,g] for g in (128,64,32)]
@@ -78,7 +67,7 @@ def build_cache(cfg,out,device,rows=None):
  for a in mm.values(): a.flush()
  assert before==encoder_digest(model)
  expected['encoder_sha256']=before
- meta_path.write_text(json.dumps(expected,indent=2)); return rows,cache
+ write_metadata(cache,expected); return rows,cache
 
 def load_mem(cache,name): return np.load(cache/f'{name}.npy',mmap_mode='r')
 
@@ -190,10 +179,11 @@ def main():
   # Pool native FPN maps once into cache for matched specs.
   if name.endswith('matched32') and feature.startswith('fpn_'):
    src=load_mem(cache,feature); path=cache/f'{feature}_matched32.npy'
-   if not path.exists():
-    mm=np.lib.format.open_memmap(path,mode='w+',dtype='float16',shape=(len(rows),256,32,32))
+   if not array_valid(path,(len(rows),256,32,32),"float16"):
+    mm=np.lib.format.open_memmap(path.with_suffix('.tmp'),mode='w+',dtype='float16',shape=(len(rows),256,32,32))
     for i in range(len(rows)): mm[i]=F.adaptive_avg_pool2d(torch.from_numpy(np.asarray(src[i],dtype='float32'))[None],(32,32))[0].numpy().astype('float16')
     mm.flush()
+    path.with_suffix(".tmp").replace(path)
    feature=f'{feature}_matched32'
   for seed in cfg['seeds']:
    if a.reuse_checkpoints:

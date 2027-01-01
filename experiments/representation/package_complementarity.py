@@ -8,7 +8,7 @@ with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
     for root in ('sam2','efficient_track_anything','experiments/common'):
         for p in sorted(Path(root).rglob('*.py')):
             if not p.name.startswith('.'): z.write(p)
-    for p in ('run_linear_probe.py','complementarity_config_latest.json','complementarity_matrix.py','complementarity_cache.py','complementarity_pca.py','complementarity_driver.py','run_complementarity.py','analyze_complementarity.py'):
+    for p in ('run_linear_probe.py','complementarity_config_latest.json','complementarity_matrix.py','complementarity_pca.py','complementarity_driver.py','run_complementarity.py','analyze_complementarity.py'):
         z.write(source/p)
     z.write('sam2/configs/sam2.1_hiera_t512.yaml'); z.write('LICENSE')
 blob=base64.b64encode(buf.getvalue()).decode()
