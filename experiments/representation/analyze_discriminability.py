@@ -10,8 +10,6 @@ used for validation nearest-centroid and k-NN classification.
 from __future__ import annotations
 import argparse
 import csv
-import hashlib
-import io
 import json
 import math
 import random
@@ -23,64 +21,14 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 import numpy as np
-import pyarrow.parquet as pq
-from PIL import Image
 import torch
 import torch.nn.functional as F
 from scipy import ndimage
 from sam2.build_sam import build_sam2
 
-LABELS = {0: "background", 1: "lv_cavity", 2: "myocardium", 3: "left_atrium"}
-MEAN = torch.tensor([0.485, 0.456, 0.406])[:, None, None]
-STD = torch.tensor([0.229, 0.224, 0.225])[:, None, None]
-
-
-def sha256(p):
-    h = hashlib.sha256()
-    with open(p, "rb") as f:
-        for b in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(b)
-    return h.hexdigest()
-
-
-def image_tensor(data, res):
-    im = Image.open(io.BytesIO(data)).convert("RGB")
-    a = np.asarray(im.resize((res, res)))
-    x = torch.from_numpy(a.copy()).permute(2, 0, 1).float() / 255
-    return (x - MEAN) / STD, im
-
-
-def intensity_tensor(data, res):
-    im = Image.open(io.BytesIO(data)).convert("L")
-    a = np.asarray(im.resize((res, res))).astype("float32") / 255
-    return torch.from_numpy(a)
-
-
-def mask_tensor(data, res):
-    im = Image.open(io.BytesIO(data)).convert("L")
-    a = np.asarray(im.resize((res, res), Image.Resampling.NEAREST), dtype=np.uint8)
-    return torch.from_numpy(a.copy())
-
-
-def load_rows(root):
-    rows = []
-    for split in ("train", "validation"):
-        for p in sorted((Path(root) / "ed_es").glob(f"{split}-*.parquet")):
-            rows.extend(pq.read_table(p).to_pylist())
-    rows = [
-        r
-        for r in rows
-        if r["gt_manual"] and r["source"] == "endpoint" and r["phase"] in ("ED", "ES")
-    ]
-    rows.sort(
-        key=lambda r: (
-            r["split"],
-            r["patient_id"],
-            r["view"],
-            0 if r["phase"] == "ED" else 1,
-        )
-    )
-    return rows
+from experiments.common.camus import rows_from_camus, image_data, mask_data, gray_data
+from experiments.common.feature_cache import digest as sha256, frozen_pyramid
+from experiments.common.metrics import LABELS
 
 
 def select_rows(rows, cfg, smoke):
@@ -88,17 +36,6 @@ def select_rows(rows, cfg, smoke):
         ids = set(cfg["smoke_patients"])
         return [r for r in rows if r["patient_id"] in ids]
     return rows
-
-
-def extract_fpn(model, x):
-    with torch.inference_mode():
-        hiera = model.image_encoder.trunk(x)
-        fpn_all, _ = model.image_encoder.neck(hiera)
-        return (
-            fpn_all[: -model.image_encoder.scalp]
-            if model.image_encoder.scalp
-            else fpn_all
-        )
 
 
 def token_grid(mask, res, h, w):
@@ -286,12 +223,16 @@ def main():
     cfg = json.loads(a.config.read_text())
     out = a.output_root or Path(cfg["output_root"])
     if a.smoke:
-        out = Path(str(out).replace("discriminability_full", "discriminability_smoke"))
+        out = (
+            out.with_name("discriminability_smoke")
+            if out.name == "discriminability_full"
+            else out / "smoke"
+        )
     out.mkdir(parents=True, exist_ok=True)
     random.seed(cfg["seed"])
     np.random.seed(cfg["seed"])
     torch.manual_seed(cfg["seed"])
-    rows = select_rows(load_rows(cfg["dataset_root"]), cfg, a.smoke)
+    rows = select_rows(rows_from_camus(cfg["dataset_root"]), cfg, a.smoke)
     if not rows:
         raise RuntimeError("No manual ED/ES rows selected")
     splits = {r["split"] for r in rows}
@@ -331,11 +272,11 @@ def main():
     hard_records = defaultdict(lambda: defaultdict(dict))
     all_classes = set()
     for ri, row in enumerate(rows):
-        x, _ = image_tensor(row["image"]["bytes"], res)
-        imggray = intensity_tensor(row["image"]["bytes"], res)
-        mask = mask_tensor(row["mask"]["bytes"], res)
+        x, _ = image_data(row["image"]["bytes"], res)
+        imggray, _ = gray_data(row["image"]["bytes"], res)
+        mask, _ = mask_data(row["mask"]["bytes"], res)
         x = x[None].to(cfg.get("device", "cpu"))
-        fpn = extract_fpn(model, x)
+        _, fpn = frozen_pyramid(model, x)
         split = row["split"]
         patient = row["patient_id"]
         for s, (level, mode) in specs.items():

@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "experiments/representation")]
 import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
 import torch
 from PIL import Image
 from run_linear_probe import metrics, prepare_gt
@@ -47,9 +46,7 @@ def main():
     ap.add_argument("--adapter-checkpoint", type=Path, default=None)
     a = ap.parse_args()
     seq = load_rows(a.sequence_root)
-    ends = []
-    for f in sorted(a.endpoint_root.glob("validation-*.parquet")):
-        ends.extend(pq.read_table(f).to_pylist())
+    ends = load_rows(a.endpoint_root)
     endpoint = {
         (r["patient_id"], r["view"], r["phase"]): r
         for r in ends

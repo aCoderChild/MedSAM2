@@ -9,6 +9,7 @@ def test_surface_conventions():
     truth[3, 3] = 1
     pred = np.roll(truth, 1, axis=0)
     scores = metrics(pred, truth, (3.0, 1.0), prepared=prepare_gt(truth, (3.0, 1.0)))
+    assert scores["foreground_macro_dice"] == 2 / 3
     assert scores["lv_cavity_hd95"] == 3
     assert scores["lv_cavity_nsd"] == scores["lv_cavity_boundary_f1"] == 0
     assert scores["myocardium_dice"] == 1
