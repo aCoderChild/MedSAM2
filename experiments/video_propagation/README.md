@@ -1,10 +1,8 @@
-# Improving native video propagation
+# Native video propagation
 
-Main active research area. Unlike direct frame matching, this uses the actual native mask decoder, memory encoder and memory attention.
+A probe can decode a structure even when the video predictor cannot track it. We therefore pass the adapted features through the native mask decoder, memory encoder and memory attention. Every learned branch starts as an identity residual and adds 33,601 trainable parameters to frozen MedSAM2.
 
-## Model definitions
-
-IDs are stable checkpoint keys. Use descriptive names in research prose and figures.
+## Historical identifiers
 
 | Saved ID | Meaning | Residual branch input |
 |---|---|---|
@@ -14,25 +12,35 @@ IDs are stable checkpoint keys. Use descriptive names in research prose and figu
 | M3_multiscale | Decoder-projected fine-to-coarse adaptation | 64-channel FPN1, aligned and repeated to 256 channels |
 | M3a_pre | Original fine-to-coarse adaptation | Original 256-channel FPN1, spatially aligned |
 | M4_white | Whitened coarse adaptation | Train-fitted whitening of FPN2 |
+| N1 | Sequential propagation | ED, intermediate cine frames, ES |
+| N2 | Endpoint-only propagation | ED and ES |
+| I.5 / I.6 | Scale complementarity / feature geometry | Frozen endpoint probes |
+| II | Temporal correspondence | Direct feature matching |
+| III | Video propagation | Native predictor and interventions |
 
-Each learned adapter adds a residual to FPN2 while the original weights remain frozen. See feature_adapters.py. The initial M2/M3 comparisons are historical because the original sequential policy could repeat ED. Do not combine them with unique-frame results.
+M4 applies a train-fitted centering and whitening transform before group normalization and projection. M3 repeats projected channels for dimensional alignment. Repetition cannot recover discarded information.
 
-## Current workflow
+## Reproduction
 
-1. **Audit training and chronology:** audit_training_checkpoints.py and audit_frame_timeline.py.
-2. **Examine feature sources:** analyze_cached_feature_sources.py and probe_feature_geometry.py.
-3. **Train adapters:** train_feature_adapters.py; package_adapter_grid_kaggle.py generates a private notebook using adapter_grid_notebook_cell.py.
-4. **Collect verified results:** collect_adapter_job_results.py. monitor_adapter_jobs.py and stream_kaggle_progress.py orchestrate private jobs and retrieve artifacts.
-5. **Evaluate complete grid:** evaluate_unique_frame_grid.py and select_propagation_frames.py. Analyze results with analyze_adapter_grid.py and plot_adapter_grid_results.py.
-6. **Investigate mechanisms:** [memory_pathways/](memory_pathways/).
+From the root, with the private membership manifests, CAMUS data and historical worker snapshots installed, run the chronology audit in a separate output checkout. Build the seed 17 worker locally for private Kaggle use.
 
-## Historical reproductions
+```bash
+V=experiments/video_propagation
+python "$V/audit_frame_timeline.py"
+python "$V/package_adapter_grid_kaggle.py" 17
+```
 
-- evaluate_endpoint_propagation.py and evaluate_sequential_propagation.py: original native baselines and historic adapter evaluation.
-- evaluate_initial_adapter_grid.py and analyze_initial_adapter_results.py: original M0–M3 comparison.
-- package_initial_adapter_kaggle.py and train_batched_feature_adapters.py: earlier training workflows.
-- test_*.py: regression tests for adapters, training, chronology and statistics.
+The independent trainer conditions each object on ED, detaches historical memory and supervises ES. The seed 17 worker fits whitening on training data and checks interrupted smoke recovery. Workers 29 and 41 mount that fit. The m2 worker covers coarse seed 41. Keep each worker's progress, final weights, training history, completion marker and provenance together.
 
-## Migration warning
+The independent trainer uses training mode and three per-object backward passes. The historical batched pilot shares one evaluation-mode backbone pass across objects, trains the adapter and scales its mean loss by three. Both use the historical sequence slice. Their numerical equivalence has not been established. Keep the pilot separate.
 
-Keep existing workers and local watchdogs on their original checkout until they finish. New packages use descriptive source paths but the same checkpoint/output identifiers. The recovery helper rejects partial evaluations with a different code signature; do not override it. Run regression tests and GPU smoke tests before switching the active workflow.
+Once all verified adapter inputs and private worker mounts exist, build the evaluation package. Run the second command only after downloading the full evaluation and setting EVALUATION_CSV to its evaluation.csv.
+
+```bash
+python "$V/package_adapter_grid_kaggle.py" eval
+python "$V/analyze_adapter_grid.py" --full "$EVALUATION_CSV"
+```
+
+The analysis checks the frame manifest, all three seeds and the native versus identity control. Read the patient differences, intervals and temporal interactions under `outputs/native_propagation/phase_iii2/matched_three`. Positive target-minus-baseline Dice favors the target. Lower HD95 and false-positive rates are better. The no-argument analysis and initial grid reproduce historical results. Keep them separate.
+
+The [pathway interventions](memory_pathways/) investigate how changes arise. The [audit](../../docs/RESEARCH_AUDIT.md) lists recovery constraints.

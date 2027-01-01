@@ -1,6 +1,32 @@
-# MedSAM2
+# MedSAM2 research on cardiac ultrasound
 
-This repository also contains a CAMUS research workflow on anatomical representations and native video propagation. Start with the [research experiment guide](experiments/README.md) and [source-code map](docs/RESEARCH_CODE_MAP.md). Original MedSAM2 installation and citation instructions are preserved below.
+We study how visual features from frozen MedSAM2 affect segmentation across a cardiac cycle. The four questions are linked to the experiments that test them.
+
+1. [What anatomy can we recover from each feature scale?](experiments/representation/)
+2. [How does feature geometry affect correspondence between frames?](experiments/frame_matching/)
+3. [Can a lightweight adapter improve native video propagation?](experiments/video_propagation/)
+4. [Which changes come from current queries or historical memory writes?](experiments/video_propagation/memory_pathways/)
+
+```text
+Frozen MedSAM2 representations
+            ↓
+Anatomical representation analysis
+            ↓
+Temporal feature correspondence
+            ↓
+Lightweight feature adaptation
+            ↓
+Native memory-based propagation
+            ↓
+Mechanism investigation
+```
+
+See the [reproduction guide](experiments/README.md), [historical identifiers](experiments/video_propagation/README.md), [source map](docs/RESEARCH_CODE_MAP.md) and [audit and numerical checks](docs/RESEARCH_AUDIT.md). This research uses CAMUS train and validation data. The reserved test cohort stays closed during selection.
+
+---
+
+## Upstream MedSAM2
+
 <div align="center">
 
 <img src="https://github.com/user-attachments/assets/18937bf5-619d-4ae6-a64c-d9900369a7e0" alt="MedSAM2 - Logo" width="30%">

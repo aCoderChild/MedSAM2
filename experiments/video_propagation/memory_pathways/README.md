@@ -1,20 +1,15 @@
-# Understanding why the adapter helps
+# Where does adaptation affect propagation?
 
-This follows the unified adapter comparison. It distinguishes using changed current-frame features from writing changed historical information.
+Changing a current query can improve one prediction. Writing a different memory can also change later predictions. The factorial controls P0–P3 turn these two changes on and off for the same trained weights. Fixed-history replay isolates a query change against a common history. Free-running predictions include feedback through later memory reads.
 
-| File | Role |
-|---|---|
-| instrument_memory_pathways.py | Reconstruct attention and intercept query adaptation/memory writes |
-| evaluate_memory_interventions.py | GPU worker for anchor, fixed-history and free-running interventions |
-| pathway_dependencies.py | Load pinned model and verified adapters |
-| probe_anatomical_content.py | Shared endpoint feature banks and anatomical probes |
-| check_whitening_equivalence.py | Whitening/linear equivalence and normalization counterexample |
-| analyze_pathway_interventions.py | Patient-paired factorial analysis |
-| analyze_anatomical_subgroups.py | Structure, boundary and view comparisons |
-| plot_pathway_results.py | Figures from measured outputs |
-| archive_pathway_results.py | Provenance and results-only archive |
-| schedule_pathway_jobs.py | Private Kaggle scheduling after verified unified evaluation |
-| kaggle_quota.py | Correct remaining-time interpretation |
-| evaluation_resume.py | Reject partial results with incompatible code/model signatures |
+Use the verified [unique-frame grid](../README.md) and the corresponding private mounts. The scheduler builds workers from the same evaluation package. It can launch GPU jobs. The worker records attention summaries, anatomical readouts, pathway scores and per-mode completion manifests. Instance-local hooks restore prior methods and adapters on exit.
 
-P0–P3 are intervention controls, not four trained models. They vary whether the current query and memory-write pathways are adapted. The exact definitions are in the worker and instrumentation modules. Validate before drawing mechanism conclusions.
+After verified worker retrieval, run from the repository root in a separate analysis checkout.
+
+```bash
+M=experiments/video_propagation/memory_pathways
+python "$M/analyze_pathway_interventions.py" --full
+python "$M/plot_pathway_results.py"
+```
+
+Read the patient-paired contrasts under `outputs/native_propagation/phase_iii3` alongside the structure and view summaries. Attention patterns alone cannot identify a mechanism. Compare replay with the free-running factorial contrasts. Cached token diagnostics and the whitening equivalence check require the original pooled archive.

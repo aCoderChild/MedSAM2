@@ -75,17 +75,6 @@ The previous layout encoded research phase numbers in script names. This map pre
 | experiments/temporal/run_phase_ii4.py | [experiments/frame_matching/compare_joint_conditioning.py](../experiments/frame_matching/compare_joint_conditioning.py) |
 | tools/paired_compare.py | [tools/compare_camus_patient_metrics.py](../tools/compare_camus_patient_metrics.py) |
 
-## Before switching local or Kaggle jobs
+## Recovering earlier runs
 
-Existing submitted notebooks embed their original source snapshot. Keep them on the old checkout until they finish. For new jobs, use descriptive paths; never merge partial evaluation files with a different source fingerprint. Use this map to update external launch scripts, Notion links and unpublished local scripts.
-
-Private runtime artifacts are not included. Verify full unit tests and GPU smoke tests in the real environment before making this branch the working default.
-
-
-## Audit findings and remaining validation
-
-- The historical frame timeline audit intentionally reads old source member names from archived notebooks. It now accepts the new path for newly packaged notebooks, too.
-- The evaluation recovery fingerprint includes source files. Renaming and updating imports changes it; partial evaluation cache reuse across this boundary must be rejected.
-- The complementarity_cache.py helper has its own tests, but the main complementarity runner also implements cache loading/metadata independently. Consolidating those implementations would be a behavioral change and belongs in a separate tested change.
-- The existing GPU pipeline depends on pinned data, checkpoints, locally generated membership/evaluation manifests and authenticated Kaggle access. Files in the public repository are not, by themselves, all runtime inputs. Do not remove those external artifacts.
-- Verified in the refactor workspace: Python parsing/compile checks, four existing dependency-light tests, three layout tests, and construction/inspection of seven private source notebooks. These were package-generation tests only; no jobs were submitted. Full PyTorch/Hydra tests and actual GPU execution require the real environment.
+Published workers embed a source snapshot. Keep partial runs with their original notebook or checkout. The [refactoring audit](RESEARCH_AUDIT.md) records the baseline, merged utilities, removed scripts, recovery rules and validation. External launchers must use the matching paths and artifact formats. A public checkout excludes private checkpoints, membership tables and medical data.

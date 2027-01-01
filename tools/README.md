@@ -1,12 +1,5 @@
-# CAMUS dataset and baseline utilities
+# Public CAMUS reproduction
 
-These utilities serve the independent public CAMUS reproduction, not the current adapter training pipeline. See [README_CAMUS.md](README_CAMUS.md) for commands and protocol limitations.
+The [public baseline guide](README_CAMUS.md) describes conversion, prompting, prediction scoring and case review for the historical public snapshot. It uses a separate cohort protocol. Keep it outside validation and method selection.
 
-| File | Role |
-|---|---|
-| prepare_camus_public.py | Convert CAMUS parquet into videos, prompts, masks and index |
-| evaluate_camus.py | Compute Dice/NSD for predictions |
-| analyze_camus_failures.py | Inspect difficult videos and structures |
-| compare_camus_patient_metrics.py | Compare two evaluator CSVs at patient level |
-
-Do not substitute historical public-snapshot metrics for current foreground-only endpoint metrics without a protocol check.
+Inspect the scoring interface without loading data using `python tools/evaluate_camus.py --help`. Compare two evaluator CSVs with `compare_camus_patient_metrics.py` only when prompts, labels, patients and time points agree. The research workers and their package builders live with the [experiments](../experiments/README.md).
