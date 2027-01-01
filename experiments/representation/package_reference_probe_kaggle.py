@@ -33,14 +33,6 @@ with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
         for suffix in ('','_last'):
             file='fpn_level2_native_seed17'+suffix+'.pt'
             z.write(Path(previous[0])/file,'restore/'+file)
-    partial=Path('outputs/representation/linear_probe/convergence/medsam2_latest/partial_run_disk_full/checkpoints')
-    if latest_model and partial.exists():
-        for p in partial.glob('*_best_checkpoint.pt'):
-            restore_name=p.name.replace('_best_checkpoint.pt','.pt')
-            z.write(p,'restore/'+restore_name)
-        for p in partial.glob('*_last_checkpoint.pt'):
-            restore_name=p.name.replace('_last_checkpoint.pt','_last.pt')
-            z.write(p,'restore/'+restore_name)
 blob=base64.b64encode(buf.getvalue()).decode()
 cells=[]
 def add(text,kind='code'):

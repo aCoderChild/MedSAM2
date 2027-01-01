@@ -1,7 +1,8 @@
 """Package a private Kaggle job for Phase I.6 and Phase II."""
 import base64,io,json,zipfile
 from pathlib import Path
-source=Path('experiments/representation'); target=Path('/tmp/medsam2_phase_i6_upload'); target.mkdir(parents=True,exist_ok=True); b=io.BytesIO()
+from os import environ
+source=Path('experiments/representation'); target=Path(environ.get('MEDSAM_PACKAGE_DIR','/tmp')) / Path('medsam2_phase_i6_upload'); target.mkdir(parents=True,exist_ok=True); b=io.BytesIO()
 with zipfile.ZipFile(b,'w',zipfile.ZIP_DEFLATED) as z:
  for root in ('sam2','efficient_track_anything','experiments/common'):
   for p in Path(root).rglob('*.py'): z.write(p)

@@ -1,6 +1,7 @@
 """Build isolated private Kaggle workers. No data or weights in the source archive."""
 
 from pathlib import Path
+from os import environ
 import argparse, base64, json, io, zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -11,7 +12,7 @@ args = parser.parse_args()
 slug = "medsam2-camus-iii2-" + args.batch
 if args.resume:
     slug += "-resume" if not args.resume.endswith("-resume") else "-restart"
-target = Path("/tmp") / slug
+target = Path(environ.get("MEDSAM_PACKAGE_DIR","/tmp")) / slug
 target.mkdir(exist_ok=True)
 buf = io.BytesIO()
 with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:

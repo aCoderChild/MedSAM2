@@ -1,8 +1,9 @@
 """Build the private Kaggle notebook for complete Phase I.5."""
 import base64, io, json, zipfile
 from pathlib import Path
+from os import environ
 
-source=Path('experiments/representation'); target=Path('/tmp/medsam2_complementarity_upload'); target.mkdir(parents=True,exist_ok=True)
+source=Path('experiments/representation'); target=Path(environ.get('MEDSAM_PACKAGE_DIR','/tmp')) / Path('medsam2_complementarity_upload'); target.mkdir(parents=True,exist_ok=True)
 buf=io.BytesIO()
 with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
     for root in ('sam2','efficient_track_anything','experiments/common'):

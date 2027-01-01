@@ -2,8 +2,9 @@
 from __future__ import annotations
 import base64, io, json, zipfile
 from pathlib import Path
+from os import environ
 ROOT = Path(__file__).resolve().parents[2]
-TARGET = Path('/tmp/medsam2_phase_iii1_upload')
+TARGET = Path(environ.get('MEDSAM_PACKAGE_DIR','/tmp')) / Path('medsam2_phase_iii1_upload')
 TARGET.mkdir(parents=True, exist_ok=True)
 buf = io.BytesIO()
 with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -44,7 +45,6 @@ print('smoke gate passed')
  {'cell_type':'code','execution_count':None,'metadata':{},'outputs':[],'source':'''for mode in ('M2_coarse','M3_multiscale'):
   for seed in (17,29,41):
     run=out/'checkpoints'/f'{mode}_seed{seed}'
-    if (run/'last.pt').exists(): continue
     subprocess.run([sys.executable,'experiments/video_propagation/train_feature_adapters.py',*common,'--output-root',str(run),'--mode',mode,'--seed',str(seed),'--epochs','10','--limit','400'],check=True)
 '''.splitlines(True)},
  {'cell_type':'code','execution_count':None,'metadata':{},'outputs':[],'source':'''for mode in ('M0_native','M1_identity'):
@@ -70,7 +70,7 @@ print(archive,archive.stat().st_size)
 ]
 import sys
 if '--batched' in sys.argv:
-    TARGET = Path('/tmp/medsam2_phase_iii1_batched')
+    TARGET = Path(environ.get('MEDSAM_PACKAGE_DIR','/tmp')) / Path('medsam2_phase_iii1_batched')
     TARGET.mkdir(exist_ok=True)
     cells[0]['source']=['# Phase III.1 batched pilot — 400 sequences, projected FPN1. Separate from the original runs.']
     cells[2]['source'].insert(0,'assert torch.cuda.is_available()\n')
@@ -96,7 +96,7 @@ if '--m3-only' in sys.argv:
     if '--batched' in sys.argv:
         raise ValueError('Use the original per-class training protocol for this comparison')
     slug = 'medsam2-camus-m3-pilot'
-    TARGET = Path('/tmp/medsam2_phase_iii1_m3')
+    TARGET = Path(environ.get('MEDSAM_PACKAGE_DIR','/tmp')) / Path('medsam2_phase_iii1_m3')
     TARGET.mkdir(exist_ok=True)
     cells = cells[:5]
     cells[0]['source'] = ['# M3 only · CAMUS pilot, 400 sequences, projected FPN1']
@@ -122,7 +122,7 @@ def train_m3(seed,gpu,smoke=False):
     if not smoke:
         assert len({r['patient_id'] for r in state['history']})==200
         with zipfile.ZipFile(out.parents[2]/f'M3_seed{seed}.zip','w',zipfile.ZIP_DEFLATED) as z:
-            for name in ('last.pt','training_history.json'):
+            for name in ('last.pt','training_history.json','complete.json'):
                 z.write(dest/name,f'{dest.name}/{name}')
 train_m3(17,0,smoke=True)
 """.splitlines(True)
