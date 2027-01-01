@@ -37,6 +37,8 @@ def build_cache(cfg,out,device,rows=None):
  expected=manifest(cfg,rows,shapes)
  expected.update(level2_only=classification,cache_features=cfg.get("cache_features"))
  if not cfg.get("rebuild") and validate_cache(cache,expected) and (cache/"rows.csv").is_file():return rows,cache
+ if (cache/"cache_metadata.json").exists() and not cfg.get("rebuild"):
+  raise ValueError("Stale dense cache. Use a fresh output root or explicitly rebuild.")
  (cache/"cache_metadata.json").unlink(missing_ok=True)
  for derived in cache.glob("fpn_level*_matched32.npy"):derived.unlink()
  model=build_sam2(cfg['sam2_config'],cfg['checkpoint'],device=device,apply_postprocessing=False); model.eval(); model.requires_grad_(False)
@@ -96,6 +98,7 @@ def validation_foreground_macro_dice(model,feat,labels,idx,mean,std,device,batch
    scores.append(torch.stack(per,1).mean(1).cpu().numpy())
  return float(np.concatenate(scores).mean())
 
+from experiments.common.run_state import probe_key,probe_state,save_probe,finish,completed
 def train_probe(cfg,cache,rows,name,feature_name,grid,seed,out,device,resume=False):
  torch.manual_seed(seed); np.random.seed(seed); random.seed(seed); train_idx,val_idx=split_indices(rows,cfg.get('_smoke_train_patients'),cfg.get('_smoke_val_patients')); feat=load_mem(cache,feature_name); labels=load_mem(cache,'labels512'); channels=feat.shape[1]; mean,std=compute_norm(feat,train_idx); model=Probe(channels).to(device); opt=torch.optim.Adam(model.parameters(),lr=float(cfg['lr']),weight_decay=float(cfg['weight_decay'])); history=[]; batch=int(cfg['batch_size'])
  def run(indices,training):
@@ -112,8 +115,12 @@ def train_probe(cfg,cache,rows,name,feature_name,grid,seed,out,device,resume=Fal
   return total/n
  best=-np.inf; best_epoch=0; stale=0; start_epoch=1; patience=int(cfg.get('patience',5))
  last_path=out/'checkpoints'/f'{name}_seed{seed}_last.pt'
- if resume and last_path.exists():
-  last=torch.load(last_path,map_location=device,weights_only=False); model.load_state_dict(last['state_dict']); opt.load_state_dict(last['optimizer']); mean=last['mean']; std=last['std']; history=last.get('history',[]); best=last.get('best',-np.inf); best_epoch=last.get('best_epoch',0); stale=last.get('stale',0); start_epoch=last.get('epoch',0)+1
+ best_path=out/'checkpoints'/f'{name}_seed{seed}.pt'
+ key=probe_key(cfg,cache/'cache_metadata.json',name,seed,[feature_name,grid])
+ last=probe_state(last_path,best_path,key,int(cfg["epochs"]),resume,int(cfg.get("patience",5)))
+ selected=None
+ if last:
+  selected=last["selected"]; model.load_state_dict(last['state_dict']); opt.load_state_dict(last['optimizer']); mean=last['mean']; std=last['std']; history=last.get('history',[]); best=last.get('best',-np.inf); best_epoch=last.get('best_epoch',0); stale=last.get('stale',0); start_epoch=last.get('epoch',0)+1
   np.random.set_state(last['numpy_rng'])
   assert last['feature']==feature_name and last['seed']==seed and last.get('identity')==cfg.get('identity')
   print(f'{name} seed={seed} resumed_from_epoch={start_epoch-1}')
@@ -123,11 +130,12 @@ def train_probe(cfg,cache,rows,name,feature_name,grid,seed,out,device,resume=Fal
   history.append({'probe':name,'seed':seed,'epoch':epoch,'train_loss':tr,'validation_loss':va,'validation_foreground_macro_dice':score}); print(f'{name} seed={seed} epoch={epoch} train={tr:.4f} val={va:.4f} foreground_macro_dice={score:.4f}')
   if score>best+float(cfg.get('min_delta',1e-4)):
    best=score; best_epoch=epoch; stale=0
-   torch.save({'state_dict':model.state_dict(),'mean':mean,'std':std,'feature':feature_name,'grid':grid,'seed':seed,'best_epoch':best_epoch,'best_validation_foreground_macro_dice':best},out/'checkpoints'/f'{name}_seed{seed}.pt')
+   selected={'state_dict':{k:v.detach().clone() for k,v in model.state_dict().items()},'mean':mean,'std':std,'feature':feature_name,'grid':grid,'seed':seed,'best_epoch':best_epoch,'best_validation_foreground_macro_dice':best}
   else: stale+=1
-  torch.save({'state_dict':model.state_dict(),'optimizer':opt.state_dict(),'mean':mean,'std':std,'feature':feature_name,'grid':grid,'seed':seed,'epoch':epoch,'best':best,'best_epoch':best_epoch,'stale':stale,'history':history,'numpy_rng':np.random.get_state(),'identity':cfg.get('identity')},last_path)
+  save_probe(last_path,best_path,key,int(cfg['epochs']),{'state_dict':model.state_dict(),'optimizer':opt.state_dict(),'mean':mean,'std':std,'feature':feature_name,'grid':grid,'seed':seed,'epoch':epoch,'best':best,'best_epoch':best_epoch,'stale':stale,'history':history,'numpy_rng':np.random.get_state(),'identity':cfg.get('identity')},selected)
   write_csv(out/'learning_curves.csv',history)
   if stale>=patience: print(f'{name} seed={seed} early_stop epoch={epoch} best_epoch={best_epoch} best_foreground_macro_dice={best:.4f}'); break
+ finish(last_path.with_suffix('.complete.json'),key,last_path,best_path)
  payload=torch.load(out/'checkpoints'/f'{name}_seed{seed}.pt',map_location=device,weights_only=False); model.load_state_dict(payload['state_dict'])
  return model,mean,std,history,val_idx
 
@@ -187,9 +195,12 @@ def main():
    feature=f'{feature}_matched32'
   for seed in cfg['seeds']:
    if a.reuse_checkpoints:
-    payload=torch.load(out/'checkpoints'/f'{name}_seed{seed}.pt',map_location=device,weights_only=False); model=Probe(payload['state_dict']['head.weight'].shape[1]).to(device); model.load_state_dict(payload['state_dict']); mean, std, hist=payload['mean'], payload['std'], []
-   else:
-    model,mean,std,hist,_=train_probe(cfg,cache,rows,name,feature,grid,int(seed),out,device,resume=a.resume)
+    last=out/"checkpoints"/f"{name}_seed{seed}_last.pt"
+    best=out/"checkpoints"/f"{name}_seed{seed}.pt"
+    key=probe_key(cfg,cache/'cache_metadata.json',name,seed,[feature,grid])
+    if not completed(last.with_suffix(".complete.json"),key,last,best):
+        raise ValueError("No completed run to reuse")
+   model,mean,std,hist,_=train_probe(cfg,cache,rows,name,feature,grid,int(seed),out,device,resume=a.resume)
    histories.extend(hist)
    if not a.train_only: results.extend(evaluate_probe(model,mean,std,cache,rows,val_idx,f'{name}_seed{seed}',feature,grid,out,device,gt_cache))
  # Write metrics and summaries.

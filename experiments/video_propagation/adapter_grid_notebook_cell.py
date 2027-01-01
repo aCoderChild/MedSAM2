@@ -1,5 +1,11 @@
 # Second cell of the private Kaggle notebook. Setup supplies paths and batch.
 from concurrent.futures import ThreadPoolExecutor
+import os,sys,subprocess,torch
+from pathlib import Path
+batch=globals()["batch"]
+resume=globals()["resume"]
+out=globals()["out"]
+ck=globals()["ck"]
 import shutil
 
 
@@ -82,6 +88,7 @@ else:
             assert len(src) == 1
             shutil.copyfile(src[0], dest / "progress.pt")
         run(*cmd, gpu=gpu)
+        assert (dest/"complete.json").is_file()
         s = torch.load(dest / "last.pt", map_location="cpu", weights_only=True)
         assert (
             s["mode"] == mode

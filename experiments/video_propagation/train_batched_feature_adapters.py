@@ -64,11 +64,9 @@ def sequence_loss(model, seq, ed, es, device, amp_enabled=True):
         }
 
 
-def save_progress(path, state):
-    tmp = path.with_suffix(".tmp")
-    torch.save(state, tmp)
-    tmp.replace(path)
-
+from experiments.common import run_state
+def save_progress(path,state):
+    run_state.save_state(state,path)
 
 def main():
     ap = argparse.ArgumentParser()
@@ -119,9 +117,13 @@ def main():
         sequences=[key for key, *_ in seqs],
         config=args.config,
         amp=device.type == "cuda" and not args.no_amp,
-        protocol="batched_pilot_v1",
+        protocol="batched_pilot_v1",inputs=run_state.training_inputs(args.config,seqs),
     )
     scaler = torch.amp.GradScaler("cuda", enabled=spec["amp"], init_scale=1024)
+    marker=output/"complete.json"
+    key=run_state.signature(spec)
+    log=output/"training_history.json"
+    if run_state.completed(marker,key,last,log):return
     history = []
     if last.exists():
         saved = torch.load(last, map_location="cpu", weights_only=True)
@@ -133,6 +135,7 @@ def main():
         opt.load_state_dict(saved["optimizer"])
         scaler.load_state_dict(saved["scaler"])
         history = saved["history"]
+        run_state.verify_steps(history,seqs,args.epochs)
         torch.set_rng_state(saved["rng"])
         if device.type == "cuda":
             torch.cuda.set_rng_state(saved["cuda_rng"], device)
@@ -205,7 +208,9 @@ def main():
                 ),
                 flush=True,
             )
-    (output / "training_history.json").write_text(json.dumps(history))
+    if len(history)!=total:raise ValueError("Incomplete training")
+    log.write_text(json.dumps(history))
+    run_state.finish(marker,key,last,log)
     print(args.mode, args.seed, "complete", len(history), flush=True)
 
 

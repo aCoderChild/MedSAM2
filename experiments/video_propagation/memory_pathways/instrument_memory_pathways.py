@@ -6,7 +6,7 @@ from contextlib import contextmanager
 import torch, numpy as np
 import torch.nn.functional as F
 from PIL import Image
-from pathway_dependencies import base
+from pathway_dependencies import base as base  # Set up the repository import path.
 from sam2.modeling.sam.transformer import apply_rotary_enc
 
 

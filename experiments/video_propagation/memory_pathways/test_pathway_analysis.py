@@ -1,4 +1,4 @@
-from pathway_dependencies import ROOT, DICE, FG
+from pathway_dependencies import DICE, FG
 from analyze_pathway_interventions import factorial
 import pandas as pd, numpy as np, pytest
 
@@ -7,11 +7,10 @@ def test_cells(tmp_path, monkeypatch):
     import analyze_pathway_interventions
 
     monkeypatch.setattr(analyze_pathway_interventions, "OUT", tmp_path)
-    base = (
-        pd.read_csv(ROOT / "configurations/evaluation_frames.csv")
-        .query("protocol=='sequential'")
-        .copy()
-    )
+    monkeypatch.setattr(analyze_pathway_interventions,"ROOT",tmp_path)
+    (tmp_path/"configurations").mkdir()
+    base=pd.DataFrame([dict(patient_id=f"subject{i}",view=v,protocol="sequential",frame_policy="unique_ed_es_v1",frame_ids="0,1",frame_sha256=f"fixture{i}",n_frames=2) for i in range(50) for v in ("2CH","4CH")])
+    base.to_csv(tmp_path/"configurations/evaluation_frames.csv",index=False)
     base["deformation"] = np.arange(100) / 100.0
     rows = []
     for s in (17, 29, 41):

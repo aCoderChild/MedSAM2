@@ -38,7 +38,7 @@ def write_csv(path, rows):
             w.writeheader()
             w.writerows(rows)
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--config',type=Path,default=Path('experiments/representation/complementarity_config_latest.json'));ap.add_argument('--cache',type=Path,required=True);ap.add_argument('--output-root',type=Path,required=True);a=ap.parse_args();cfg=json.loads(a.config.read_text()); rows=rows_from_camus(cfg['dataset_root']); tr=np.array([i for i,r in enumerate(rows) if r['split']=='train']); labels=np.load(a.cache/'labels512.npy',mmap_mode='r'); raw={k:np.load(a.cache/f'{k}.npy',mmap_mode='r') for k in ('fpn0','fpn1','fpn2')};
+    ap=argparse.ArgumentParser();ap.add_argument('--config',type=Path,default=Path('experiments/representation/complementarity_config_latest.json'));ap.add_argument('--cache',type=Path,required=True);ap.add_argument('--output-root',type=Path,required=True);a=ap.parse_args();cfg=json.loads(a.config.read_text()); rows=rows_from_camus(cfg['dataset_root']); from experiments.common.feature_cache import require_pooled_cache; require_pooled_cache(a.cache,cfg,rows); tr=np.array([i for i,r in enumerate(rows) if r['split']=='train']); labels=np.load(a.cache/'labels512.npy',mmap_mode='r'); raw={k:np.load(a.cache/f'{k}.npy',mmap_mode='r') for k in ('fpn0','fpn1','fpn2')};
     by={(r['patient_id'],r['view'],r['phase']):i for i,r in enumerate(rows) if r['split']=='validation'}; pairs=[]
     for p in sorted({r['patient_id'] for r in rows if r['split']=='validation'}):
       for v in sorted({r['view'] for r in rows if r['patient_id']==p}):

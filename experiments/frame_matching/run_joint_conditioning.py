@@ -20,7 +20,7 @@ def cosine(a,b):
 
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('--config',type=Path,default=Path('experiments/representation/complementarity_config_latest.json')); ap.add_argument('--cache',type=Path,required=True); ap.add_argument('--output-root',type=Path,required=True); a=ap.parse_args()
-    cfg=json.loads(a.config.read_text()); rows=rows_from_camus(cfg['dataset_root']); tr=np.array([i for i,r in enumerate(rows) if r['split']=='train']); labels=np.load(a.cache/'labels512.npy',mmap_mode='r'); f0=np.load(a.cache/'fpn0.npy',mmap_mode='r'); f1=np.load(a.cache/'fpn1.npy',mmap_mode='r'); f2=np.load(a.cache/'fpn2.npy',mmap_mode='r')
+    cfg=json.loads(a.config.read_text()); rows=rows_from_camus(cfg['dataset_root']); from experiments.common.feature_cache import require_pooled_cache; require_pooled_cache(a.cache,cfg,rows); tr=np.array([i for i,r in enumerate(rows) if r['split']=='train']); labels=np.load(a.cache/'labels512.npy',mmap_mode='r'); f0=np.load(a.cache/'fpn0.npy',mmap_mode='r'); f1=np.load(a.cache/'fpn1.npy',mmap_mode='r'); f2=np.load(a.cache/'fpn2.npy',mmap_mode='r')
     stats={}
     for name,x in [('fpn1',f1),('fpn2',f2)]:
         z=np.asarray(x[tr],dtype='float32'); stats[name]=(z.mean((0,2,3)),np.maximum(z.std((0,2,3)),1e-6))

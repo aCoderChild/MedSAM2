@@ -37,7 +37,7 @@ def main():
     for m in metric:
       for i,c1 in enumerate(configs):
        for c2 in configs[i+1:]:
-        d=np.array([table[(c2,p,m)]-table[(c1,p,m)] for p in {x[1] for x in table if x[2]==m} if (c1,p,m) in table and (c2,p,m) in table],float)
+        d=np.array([table[(c2,p,m)]-table[(c1,p,m)] for p in sorted({x[1] for x in table if x[2]==m}) if (c1,p,m) in table and (c2,p,m) in table],float)
         if len(d)==0:continue
         boot=rng.choice(d,(a.bootstrap,len(d)),replace=True).mean(1)
         out.append({'metric':m,'config_a':c1,'config_b':c2,'n_patients':len(d),'mean_difference_b_minus_a':d.mean(),'ci95_low':np.percentile(boot,2.5),'ci95_high':np.percentile(boot,97.5)})

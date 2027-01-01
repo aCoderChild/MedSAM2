@@ -18,6 +18,7 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 
+from experiments.common import run_state
 from feature_adapters import build_adapter
 from sam2.build_sam import build_sam2_video_predictor
 
@@ -98,7 +99,7 @@ def sequence_loss(model, seq, ed, es, cls, device, amp_enabled=True):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default="sam2/configs/sam2.1_hiera_t512.yaml")
+    ap.add_argument("--config", default="configs/sam2.1_hiera_t512.yaml")
     ap.add_argument("--checkpoint", type=Path, required=True)
     ap.add_argument("--sequence-root", type=Path, default=Path("data/CAMUS/half_sequence"))
     ap.add_argument("--output-root", type=Path, required=True)
@@ -150,12 +151,20 @@ def main():
         if len(fit["keys"]) != 400 or fit["keys"][:len(seqs)] != [x[0] for x in seqs]:
             raise ValueError("Whitening cohort mismatch")
         signature += (hashlib.sha256(args.whitening.read_bytes()).hexdigest(),)
+    signature+=("legacy_first_index_v1",device.type,run_state.training_inputs(args.config,seqs))
+    run_key=run_state.signature(signature)
+    last=args.output_root/"last.pt"
+    marker=args.output_root/"complete.json"
+    log=args.output_root/"training_history.json"
+    if run_state.completed(marker,run_key,last,log):return
     history = []
+    if last.exists():progress=last
     if progress.exists():
         state = torch.load(progress, weights_only=True, map_location="cpu")
-        if state["signature"] != signature:
+        if state.get("signature") != signature:
             raise ValueError("Cannot resume a different run")
         history = state["history"]
+        run_state.verify_steps(history,seqs,args.epochs)
         adapter.load_state_dict(state["adapter"])
         opt.load_state_dict(state["optimizer"])
         torch.set_rng_state(state["rng"])
@@ -187,11 +196,9 @@ def main():
             history.append({"epoch": epoch, "index": i, "patient_id": key[0], "view": key[1], "loss": loss_value, "adapter_grad_l1": grad, "gradient_policy": "detach_historical_memory_each_frame"})
             if i == 0 or len(history) % 50 == 0 or i+1 == len(seqs):
                 print(args.mode, args.seed, len(history), "/", len(seqs)*args.epochs, history[-1], flush=True)
-                temp = progress.with_suffix(".tmp")
-                torch.save(dict(signature=signature, adapter=adapter.state_dict(), optimizer=opt.state_dict(),
+                run_state.save_state(dict(signature=signature, adapter=adapter.state_dict(), optimizer=opt.state_dict(),
                                 history=history, rng=torch.get_rng_state(),
-                                cuda_rng=torch.cuda.get_rng_state() if device.type=="cuda" else None), temp)
-                temp.replace(progress)
+                                cuda_rng=torch.cuda.get_rng_state() if device.type=="cuda" else None), progress)
                 seconds = time.monotonic() - started
                 (args.output_root / "resources.json").write_text(json.dumps(dict(
                     mode=args.mode,seed=args.seed,steps=len(history),seconds=seconds,
@@ -200,8 +207,12 @@ def main():
                 if args.stop_after and len(history) >= args.stop_after and len(history)<args.epochs*len(seqs):
                     return
     args.output_root.mkdir(parents=True, exist_ok=True)
-    torch.save({"adapter": adapter.state_dict(), "optimizer": opt.state_dict(), "history": history, "mode": args.mode, "seed": args.seed, "checkpoint_sha256": hashlib.sha256(args.checkpoint.read_bytes()).hexdigest()}, args.output_root / "last.pt")
-    (args.output_root / "training_history.json").write_text(json.dumps(history, indent=2))
+    final=torch.load(progress,weights_only=True,map_location="cpu")
+    if len(final["history"])!=args.epochs*len(seqs):raise ValueError("Incomplete final state")
+    final.update(mode=args.mode,seed=args.seed,checkpoint_sha256=signature[5])
+    run_state.save_state(final,last)
+    log.write_text(json.dumps(history,indent=2))
+    run_state.finish(marker,run_key,last,log)
     print(json.dumps({"mode": args.mode, "seed": args.seed, "sequences": len(seqs), "history": len(history), "device": str(device)}, indent=2))
 
 

@@ -5,6 +5,8 @@ import torch, json, sys, os, hashlib
 import numpy as np, pandas as pd
 from pathlib import Path
 from select_propagation_frames import select
+from experiments.common.run_state import signature,training_inputs
+from experiments.common.feature_cache import digest
 from experiments.common.metrics import foreground_macro_dice
 from evaluate_unique_frame_grid import score, mask
 from instrument_memory_pathways import Trace, propagate
@@ -124,13 +126,31 @@ def main(out, seed):
             )
         )
     )
+    inputs = [training_inputs(base.CONFIG, rows) for rows in sequences.values()]
     for mode in ([N] if seed == 17 else []) + [C, P, A, W]:
         name = N if mode == N else f"{mode}_seed{seed}"
         target = out / name
         target.mkdir(exist_ok=True)
-        if (target / "complete.json").exists():
-            continue
         a = adapter(name, "cuda")
+        weights = hashlib.sha256()
+        if a is not None:
+            for tensor in a.state_dict().values():
+                weights.update(tensor.detach().cpu().contiguous().numpy().tobytes())
+        key = signature("unique_ed_es_v1",name,seed,idx.tolist(),inputs,base.SHA,weights.hexdigest())
+        info = target / "inputs.json"
+        marker = target / "complete.json"
+        if info.exists():
+            if json.loads(info.read_text())["signature"] != key:
+                raise ValueError(f"Incompatible intervention inputs in {target}")
+        elif any(target.iterdir()):
+            raise ValueError(f"Use the original worker for legacy results in {target}")
+        else:
+            info.write_text(json.dumps(dict(signature=key)))
+        if marker.exists():
+            saved = json.loads(marker.read_text())
+            if saved["signature"]!=key or not saved["files"] or any(digest(target / f)!=sha for f,sha in saved["files"].items()):
+                raise ValueError(f"Invalid intervention outputs in {target}")
+            continue
         bank = {}
         reads = {}
         att = []
@@ -178,9 +198,10 @@ def main(out, seed):
         probes(bank, target, "cuda")
         probes(reads, target / "es_reads", "cuda", reads_only=True)
         save(pd.DataFrame(att), target / "attention.csv")
-        (target / "complete.json").write_text(
-            json.dumps(dict(name=name, validation=100, train=40, indices=idx.tolist()))
-        )
+        files = {str(f.relative_to(target)):digest(f) for f in target.rglob("*") if f.is_file() and f.suffix!=".tmp"}
+        tmp=marker.with_suffix(".tmp")
+        tmp.write_text(json.dumps(dict(name=name,validation=100,train=40,indices=idx.tolist(),signature=key,files=files)))
+        tmp.replace(marker)
 
 
 if __name__ == "__main__":
