@@ -15,6 +15,7 @@ from train_feature_adapters import (
     set_seed,
     frame_features,
     image_tensor,
+    legacy_training_frames,
     mask_tensor,
     load_sequences,
     dice_bce_loss,
@@ -25,15 +26,7 @@ from train_feature_adapters import (
 
 def sequence_loss(model, seq, ed, es, device, amp_enabled=True):
     """One frozen encoder call per frame, independent native memory per object."""
-    ordered = sorted(seq, key=lambda r: int(r["frame_index"]))
-    start, end = [
-        next(i for i, r in enumerate(ordered) if r["frame_index"] == x["frame_index"])
-        for x in (ed, es)
-    ]
-    if start == end:
-        raise ValueError("ED and ES coincide")
-    frames = ordered[start : end + 1] if start < end else ordered[end : start + 1][::-1]
-    frames[0] = ed
+    frames=legacy_training_frames(seq,ed,es)
     memory = {"cond_frame_outputs": {}, "non_cond_frame_outputs": {}}
 
     def masks(row):

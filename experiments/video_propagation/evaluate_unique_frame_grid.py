@@ -9,7 +9,7 @@ import torch
 from PIL import Image
 import probe_feature_geometry as probe
 from analyze_adapter_grid import N, C, P, A, W, FG, BLOCKS
-from run_linear_probe import metrics, prepare_gt
+from experiments.common.metrics import metrics, prepare_gt, decode_objects
 from feature_adapters import build_adapter
 from scipy import ndimage
 from evaluate_sequential_propagation import load_rows
@@ -69,9 +69,7 @@ def infer(model, images, conditioning, diagnostics=None):
                 previous = binary
         assert seen == list(range(len(images)))
         z = logits[:, 0].float()
-        pred = np.zeros(z.shape[1:], dtype=np.uint8)
-        for c, x in zip(ids, (z > 0).cpu().numpy()):
-            pred[x & (pred == 0)] = c
+        pred = decode_objects(z)
         torch.cuda.synchronize()
         return pred, time.perf_counter() - start, z
 

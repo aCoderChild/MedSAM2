@@ -7,7 +7,7 @@ TARGET = Path('/tmp/medsam2_phase_iii1_upload')
 TARGET.mkdir(parents=True, exist_ok=True)
 buf = io.BytesIO()
 with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
-    for root in ('sam2', 'efficient_track_anything'):
+    for root in ('sam2', 'efficient_track_anything','experiments/common'):
         for p in (ROOT / root).rglob('*.py'): z.write(p, p.relative_to(ROOT))
     for p in (ROOT / 'sam2' / 'configs').glob('*.yaml'): z.write(p, p.relative_to(ROOT))
     for p in (ROOT / 'experiments' / 'video_propagation').glob('*.py'): z.write(p, p.relative_to(ROOT))

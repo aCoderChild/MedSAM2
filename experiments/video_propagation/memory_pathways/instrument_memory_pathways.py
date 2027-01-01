@@ -31,7 +31,8 @@ def reconstruct(layer, kw, indices):
 @contextmanager
 def instrument(model, a, query, write, trace=None, alternate=None):
     # alternate builds a second memory bank during P0 using exactly its masks and scores.
-    model.set_query_adapter(a)
+    previous = model.query_adapter
+    overrides = {k: vars(model)[k] for k in ('_apply_query_adapter','_encode_new_memory') if k in vars(model)}
     apply = model._apply_query_adapter
     encode = model._encode_new_memory
     hooks = []
@@ -50,28 +51,22 @@ def instrument(model, a, query, write, trace=None, alternate=None):
             alternate.append(alt[0].to(torch.bfloat16).cpu())
         return encode(**kw)
 
+    model.set_query_adapter(a)
     model._apply_query_adapter = adapt
     model._encode_new_memory = memory
     try:
         if trace:
-            hooks = trace.install(model, a)
+            trace.install(model,a,hooks)
         yield
     finally:
         for h in hooks:
             h.remove()
         del model._apply_query_adapter, model._encode_new_memory
-        model.set_query_adapter(None)
+        for key,value in overrides.items(): setattr(model,key,value)
+        model.set_query_adapter(previous)
 
 
-def decode(logits):
-    masks = (logits[:, 0] > 0).cpu().numpy()
-    assert len(masks) == 3
-    out = np.zeros(masks.shape[1:], np.uint8)
-    for i, x in enumerate(masks, 1):
-        out[x & (out == 0)] = i
-    return out
-
-
+from experiments.common.metrics import decode_objects as decode
 def history(state, es, alternate=None, anchor=False):
     hist = {
         k: {i: dict(v) for i, v in bank.items() if i < es and (not anchor or i == 0)}
@@ -155,7 +150,7 @@ class Trace:
         self.errors = []
         self.writes = 0
 
-    def install(self, m, a):
+    def install(self, m, a, hooks):
         def raw(mod, args, out):
             for j, x in enumerate(out["backbone_fpn"]):
                 self.maps["fpn" + str(j)] = F.adaptive_avg_pool2d(x, (32, 32))
@@ -202,24 +197,16 @@ class Trace:
             torch.testing.assert_close(y, out[:, idx], rtol=3e-4, atol=3e-4)
             self.weights.append(w.mean(1).cpu())
 
-        hooks = [
-            m.image_encoder.register_forward_hook(raw),
-            m.memory_encoder.register_forward_hook(encode),
-            m.memory_attention.register_forward_pre_hook(before, with_kwargs=True),
-            m.memory_attention.register_forward_hook(after, with_kwargs=True),
-        ]
-        hooks.extend(
-            l.cross_attn_image.register_forward_hook(cross, with_kwargs=True)
-            for l in m.memory_attention.layers
-        )
-        if a:
-            hooks.extend(
-                [
-                    a.norm.register_forward_pre_hook(norm),
-                    a.register_forward_hook(branch),
-                ]
-            )
-        return hooks
+        # Record handles immediately so partial registration can unwind safely.
+        hooks.append(m.image_encoder.register_forward_hook(raw))
+        hooks.append(m.memory_encoder.register_forward_hook(encode))
+        hooks.append(m.memory_attention.register_forward_pre_hook(before,with_kwargs=True))
+        hooks.append(m.memory_attention.register_forward_hook(after,with_kwargs=True))
+        for layer in m.memory_attention.layers:
+            hooks.append(layer.cross_attn_image.register_forward_hook(cross,with_kwargs=True))
+        if a is not None:
+            hooks.append(a.norm.register_forward_pre_hook(norm))
+            hooks.append(a.register_forward_hook(branch))
 
     def frame(self, i, state):
         assert self.writes == i + 1

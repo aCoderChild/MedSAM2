@@ -10,10 +10,9 @@ from run_linear_probe import metrics, prepare_gt
 from sam2.build_sam import build_sam2_video_predictor
 from feature_adapters import build_adapter
 
+from experiments.common.camus import read_split
 def load_rows(root):
- rows=[]
- for f in sorted(Path(root).glob('validation-*.parquet')): rows.extend(pq.read_table(f).to_pylist())
- return rows
+ return read_split(root,"validation")
 
 def main():
  ap=argparse.ArgumentParser(); ap.add_argument('--config',default='configs/sam2.1_hiera_t512.yaml'); ap.add_argument('--checkpoint',type=Path,required=True); ap.add_argument('--sequence-root',type=Path,default=Path('data/CAMUS/half_sequence')); ap.add_argument('--endpoint-root',type=Path,default=Path('data/CAMUS/ed_es')); ap.add_argument('--output-root',type=Path,required=True); ap.add_argument('--device',default='cuda'); ap.add_argument('--limit',type=int,default=0); ap.add_argument('--adapter-mode',default='M0_native',choices=['M0_native','M1_identity','M2_coarse','M3_multiscale']); ap.add_argument('--adapter-checkpoint',type=Path,default=None); a=ap.parse_args()

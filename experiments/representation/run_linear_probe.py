@@ -16,36 +16,13 @@ from scipy import ndimage
 from sam2.build_sam import build_sam2
 
 REPO=Path(__file__).resolve().parents[2]
-LABELS={0:'background',1:'lv_cavity',2:'myocardium',3:'left_atrium'}
-METRIC_CLASSES={'background':0,'lv_cavity':1,'myocardium':2,'left_atrium':3,'lv_epi':('lv_cavity','myocardium')}
-MEAN=torch.tensor([.485,.456,.406])[:,None,None]; STD=torch.tensor([.229,.224,.225])[:,None,None]
-
+from experiments.common.camus import rows_from_camus, image_data, gray_data, mask_data, split_indices, MEAN as MEAN, STD as STD
+from experiments.common.metrics import LABELS as LABELS, METRIC_CLASSES as METRIC_CLASSES, metrics, prepare_gt
 def sha256(p):
  h=hashlib.sha256();
  with open(p,'rb') as f:
   for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
  return h.hexdigest()
-
-def rows_from_camus(root):
- rows=[]
- for split in ('train','validation'):
-  for p in sorted((Path(root)/'ed_es').glob(f'{split}-*.parquet')): rows.extend(pq.read_table(p).to_pylist())
- rows=[r for r in rows if r['gt_manual'] and r['source']=='endpoint' and r['phase'] in ('ED','ES')]
- rows.sort(key=lambda r:(r['split'],r['patient_id'],r['view'],0 if r['phase']=='ED' else 1))
- return rows
-
-def image_data(data,res):
- im=Image.open(io.BytesIO(data)).convert('RGB'); arr=np.asarray(im.resize((res,res)))
- x=torch.from_numpy(arr.copy()).permute(2,0,1).float()/255
- return (x-MEAN)/STD,im
-
-def gray_data(data,res):
- im=Image.open(io.BytesIO(data)).convert('L'); arr=np.asarray(im.resize((res,res))).astype('float32')/255
- return torch.from_numpy(arr.copy()),im
-
-def mask_data(data,res):
- im=Image.open(io.BytesIO(data)).convert('L'); arr=np.asarray(im.resize((res,res),Image.Resampling.NEAREST),dtype=np.uint8)
- return torch.from_numpy(arr.copy()),im
 
 def encoder_digest(model):
  h=hashlib.sha256()
@@ -105,45 +82,11 @@ def build_cache(cfg,out,device,rows=None):
 
 def load_mem(cache,name): return np.load(cache/f'{name}.npy',mmap_mode='r')
 
-def split_indices(rows,train_patients=None,val_patients=None):
- train={r['patient_id'] for r in rows if r['split']=='train'} if train_patients is None else set(train_patients)
- val={r['patient_id'] for r in rows if r['split']=='validation'} if val_patients is None else set(val_patients)
- return np.array([i for i,r in enumerate(rows) if r['split']=='train' and r['patient_id'] in train]),np.array([i for i,r in enumerate(rows) if r['split']=='validation' and r['patient_id'] in val])
-
 def compute_norm(feat,idx):
  s=np.zeros(feat.shape[1],dtype=np.float64); ss=np.zeros(feat.shape[1],dtype=np.float64); count=0
  for i in idx:
   x=np.asarray(feat[i],dtype='float32'); s+=x.mean((1,2)); ss+=(x*x).mean((1,2)); count+=1
  mean=s/count; std=np.sqrt(np.maximum(ss/count-mean*mean,1e-6)); return mean.astype('float32'),std.astype('float32')
-
-def prepare_gt(gt, spacing, tol=2.0):
- out={}
- for name,cls in METRIC_CLASSES.items():
-  t=np.isin(gt,[1,2]) if isinstance(cls,tuple) else gt==cls
-  st=t^ndimage.binary_erosion(t,structure=ndimage.generate_binary_structure(2,1),border_value=0)
-  out[name]=(t,st,ndimage.distance_transform_edt(~st,sampling=spacing))
- fg=gt>0; out['_hard']=(~fg,ndimage.distance_transform_edt(~fg,sampling=spacing)<=tol)
- return out
-
-def metrics(pred,gt,spacing,tol=2.0,prepared=None):
- out={}
- for name,cls in METRIC_CLASSES.items():
-  if isinstance(cls,tuple): p=np.isin(pred,[1,2]); t=np.isin(gt,[1,2])
-  else: p=pred==cls; t=gt==cls
-  if prepared is not None: t,st,dt_t=prepared[name]
-  den=p.sum()+t.sum(); out[f'{name}_dice']=1.0 if den==0 else float(2*np.logical_and(p,t).sum()/den)
-  if not p.any() and not t.any(): out[f'{name}_nsd']=1.0; out[f'{name}_boundary_f1']=1.0; out[f'{name}_hd95']=0.0; continue
-  if not p.any() or not t.any(): out[f'{name}_nsd']=0.; out[f'{name}_boundary_f1']=0.; out[f'{name}_hd95']=np.nan; continue
-  sp=p^ndimage.binary_erosion(p,structure=ndimage.generate_binary_structure(2,1),border_value=0)
-  if prepared is None: st=t^ndimage.binary_erosion(t,structure=ndimage.generate_binary_structure(2,1),border_value=0); dt_t=ndimage.distance_transform_edt(~st,sampling=spacing)
-  dt_p=ndimage.distance_transform_edt(~sp,sampling=spacing); pd,td=dt_t[sp],dt_p[st]
-  out[f'{name}_nsd']=float((np.count_nonzero(pd<=tol)+np.count_nonzero(td<=tol))/(len(pd)+len(td)))
-  prec=float(np.mean(pd<=tol)); rec=float(np.mean(td<=tol)); out[f'{name}_boundary_f1']=0. if prec+rec==0 else 2*prec*rec/(prec+rec)
-  out[f'{name}_hd95']=float(max(np.percentile(pd,95),np.percentile(td,95)))
- if prepared is None: fg=gt>0; bg=~fg; dist=ndimage.distance_transform_edt(~fg,sampling=spacing); band=bg&(dist<=tol)
- else: bg,bandmask=prepared['_hard']; band=bg&bandmask
- out['hard_background_fpr']=float(np.mean((pred[band]>0))) if band.any() else np.nan
- out['macro_dice']=float(np.mean([out[f'{n}_dice'] for n in METRIC_CLASSES])); out['macro_nsd']=float(np.mean([out[f'{n}_nsd'] for n in METRIC_CLASSES])); return out
 
 class Probe(nn.Module):
  def __init__(self,channels): super().__init__(); self.head=nn.Conv2d(channels,4,1)

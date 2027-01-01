@@ -3,7 +3,10 @@
 from pathlib import Path
 import numpy as np
 import pandas as pd
-from scipy.stats import ttest_1samp
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+from experiments.common.patient_statistics import estimate,average_views,average_seeds
+from experiments.common.metrics import FOREGROUND as FG
 import argparse, json
 
 ROOT = Path("outputs/native_propagation/phase_iii2")
@@ -13,7 +16,7 @@ P = "M3_multiscale"
 A = "M3a_pre"
 W = "M4_white"
 PRIMARY = [(A, P), (A, C), (W, C)]
-FG = ["lv_cavity", "myocardium", "left_atrium"]
+
 DICE = "foreground_macro_dice"
 BLOCKS = ["endpoint", "sequential"]
 
@@ -84,31 +87,6 @@ def prepare(frame):
     return d, metrics
 
 
-def estimate(x, metric):
-    x = x.dropna().to_numpy(float)
-    n = len(x)
-    if n < 2:
-        raise ValueError("Insufficient complete pairs")
-    rng = np.random.default_rng(20261230)
-    boot = x[rng.integers(n, size=(10000, n))].mean(1)
-    benefit = -x if metric.endswith(("hd95", "fpr")) else x
-    sd = x.std(ddof=1)
-    lo, hi = np.percentile(boot, [2.5, 97.5])
-    return dict(
-        metric=metric,
-        n_patients=n,
-        excluded=50 - n,
-        mean_difference=x.mean(),
-        ci95_low=lo,
-        ci95_high=hi,
-        dz=x.mean() / sd if sd > 0 else np.nan,
-        win=(benefit > 1e-6).sum(),
-        tie=(abs(x) <= 1e-6).sum(),
-        loss=(benefit < -1e-6).sum(),
-        p_two_sided=ttest_1samp(x, 0).pvalue if sd > 0 else float(x.mean() == 0),
-    )
-
-
 def analyze(frame, seeds, out):
     out.mkdir(parents=True, exist_ok=True)
     d, metrics = prepare(frame)
@@ -120,13 +98,13 @@ def analyze(frame, seeds, out):
     for name in [C, P, A, W]:
         names = [f"{name}_seed{s}" for s in seeds]
         if all(k in groups for k in names):
-            groups[name] = sum(groups[k] for k in names) / len(names)
+            groups[name] = average_seeds(groups,names)
     if C not in groups or P not in groups:
         raise ValueError("Mismatched seed sets")
     if "M1_identity" in groups and not groups[N].equals(groups["M1_identity"]):
         raise ValueError("Identity failed")
     v = pd.concat(groups, names=["adapter_mode"])
-    patient = (v.xs("2CH", level="view") + v.xs("4CH", level="view")) / 2
+    patient = average_views(v)
     patient.to_csv(out / "patient_metrics.csv")
     patient.groupby(level=[0, 1]).mean().to_csv(out / "metric_summary.csv")
     patient.groupby(level=[0, 1]).count().to_csv(out / "metric_counts.csv")

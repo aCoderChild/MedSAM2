@@ -3,7 +3,7 @@
 import pandas as pd, numpy as np, json
 from scipy.stats import spearmanr
 from pathway_dependencies import OUT, ROOT, C, P, N, A, W, FG, DICE
-from analyze_adapter_grid import estimate
+from experiments.common.patient_statistics import estimate, average_seeds
 
 
 def token_summary(d):
@@ -218,7 +218,7 @@ def final():
             if N not in s:
                 continue
             for mode in [C, P, A, W]:
-                diff = sum(s[mode + "_seed" + str(i)] for i in [17, 29, 41]) / 3 - s[N]
+                diff = average_seeds(s,[mode+"_seed"+str(i) for i in (17,29,41)]) - s[N]
                 for metric in metrics:
                     if diff[metric].count() > 1:
                         results.append(

@@ -36,11 +36,7 @@ def write_csv(path, rows):
     with path.open('w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
 
-def split_indices(rows):
-    tr = np.array([i for i,r in enumerate(rows) if r['split']=='train'], dtype=np.int64)
-    va = np.array([i for i,r in enumerate(rows) if r['split']=='validation'], dtype=np.int64)
-    return tr, va
-
+from experiments.common.camus import split_indices
 def pooled_cache(cfg, out, device, rows):
     cache = Path(out)/'cache'; cache.mkdir(parents=True, exist_ok=True)
     meta_path = cache/'metadata.json'

@@ -5,7 +5,7 @@ from pathlib import Path
 source=Path('experiments/representation'); target=Path('/tmp/medsam2_complementarity_upload'); target.mkdir(parents=True,exist_ok=True)
 buf=io.BytesIO()
 with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
-    for root in ('sam2','efficient_track_anything'):
+    for root in ('sam2','efficient_track_anything','experiments/common'):
         for p in sorted(Path(root).rglob('*.py')):
             if not p.name.startswith('.'): z.write(p)
     for p in ('run_linear_probe.py','complementarity_config_latest.json','complementarity_matrix.py','complementarity_cache.py','complementarity_pca.py','complementarity_driver.py','run_complementarity.py','analyze_complementarity.py'):

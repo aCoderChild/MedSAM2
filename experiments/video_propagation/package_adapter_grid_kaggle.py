@@ -15,7 +15,7 @@ target = Path("/tmp") / slug
 target.mkdir(exist_ok=True)
 buf = io.BytesIO()
 with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-    for folder in ["sam2", "efficient_track_anything", "experiments/video_propagation"]:
+    for folder in ["sam2", "efficient_track_anything","experiments/common", "experiments/video_propagation"]:
         for path in sorted((ROOT / folder).rglob("*.py")):
             z.write(path, path.relative_to(ROOT))
     for path in (ROOT / "sam2/configs").glob("*.yaml"):

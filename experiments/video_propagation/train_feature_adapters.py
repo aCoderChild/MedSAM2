@@ -20,7 +20,7 @@ from PIL import Image
 
 from feature_adapters import build_adapter
 from sam2.build_sam import build_sam2_video_predictor
-from run_linear_probe import MEAN, STD
+
 
 
 def set_seed(seed: int) -> None:
@@ -31,35 +31,15 @@ def set_seed(seed: int) -> None:
         torch.cuda.manual_seed_all(seed)
 
 
-def image_tensor(row, device):
-    im = Image.open(io.BytesIO(row["image"]["bytes"])).convert("RGB")
-    arr = np.asarray(im.resize((512, 512)), dtype=np.float32) / 255.0
-    x = torch.from_numpy(arr).permute(2, 0, 1)
-    return ((x - MEAN) / STD).unsqueeze(0).to(device)
+from experiments.common.camus import image_data,mask_data,load_sequences as load_sequences,legacy_training_frames
 
+def image_tensor(row,device):
+    image,_=image_data(row["image"]["bytes"],512)
+    return image.unsqueeze(0).to(device)
 
-def mask_tensor(row, cls: int, device):
-    im = Image.open(io.BytesIO(row["mask"]["bytes"])).convert("L")
-    arr = np.asarray(im.resize((512, 512), Image.Resampling.NEAREST), dtype=np.uint8)
-    return torch.from_numpy((arr == cls).astype(np.float32))[None, None].to(device)
-
-
-def load_sequences(root: Path, split: str = "train"):
-    rows = []
-    for p in sorted(root.glob(f"{split}-*.parquet")):
-        rows.extend(pq.read_table(p).to_pylist())
-    groups = {}
-    for row in rows:
-        groups.setdefault((row["patient_id"], row["view"]), []).append(row)
-    out = []
-    for key, seq in sorted(groups.items()):
-        seq.sort(key=lambda r: int(r["frame_index"]))
-        ed = [r for r in seq if r.get("gt_manual") and r.get("phase") == "ED"]
-        es = [r for r in seq if r.get("gt_manual") and r.get("phase") == "ES"]
-        if ed and es and ed[0]["mask"]["bytes"] and es[0]["mask"]["bytes"]:
-            out.append((key, seq, ed[0], es[0]))
-    return out
-
+def mask_tensor(row,cls,device):
+    mask,_=mask_data(row["mask"]["bytes"],512)
+    return (mask==cls).float()[None,None].to(device)
 
 def dice_bce_loss(logits, target):
     bce = F.binary_cross_entropy_with_logits(logits, target)
@@ -85,14 +65,7 @@ def detach_tree(value):
     return value
 
 def sequence_loss(model, seq, ed, es, cls, device, amp_enabled=True):
-    # Cache only frozen image features. No memory-conditioned representation is cached.
-    ordered = sorted(seq, key=lambda r: int(r["frame_index"]))
-    ed_pos = next(i for i, r in enumerate(ordered) if r["frame_index"] == ed["frame_index"])
-    es_pos = next(i for i, r in enumerate(ordered) if r["frame_index"] == es["frame_index"])
-    if es_pos >= ed_pos:
-        ordered = ordered[ed_pos:es_pos + 1]
-    else:
-        ordered = list(reversed(ordered[es_pos:ed_pos + 1]))
+    ordered=legacy_training_frames(seq,ed,es)
     amp = torch.autocast(device_type="cuda", dtype=torch.float16, enabled=amp_enabled)
     with amp:
         ed_feats = frame_features(model, image_tensor(ed, device))

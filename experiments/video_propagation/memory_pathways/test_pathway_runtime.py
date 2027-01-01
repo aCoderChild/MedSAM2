@@ -89,3 +89,20 @@ def test_attention_and_reads(tmp_path):
             .transfer.isna()
             .all()
         )
+
+
+def test_failed_hook_install_restores_model():
+    import pytest
+    from instrument_memory_pathways import instrument
+    from types import SimpleNamespace
+
+    previous = object()
+    m=SimpleNamespace(query_adapter=previous,image_encoder=torch.nn.Identity(),
+        _apply_query_adapter=object(),_encode_new_memory=object())
+    m.set_query_adapter=lambda a:setattr(m,"query_adapter",a)
+    before=vars(m).copy()
+    with pytest.raises(AttributeError, match="memory_encoder"):
+        with instrument(m,None,False,False,Trace(2,torch.arange(32))):
+            pytest.fail("Incomplete trace must fail")
+    assert vars(m)==before
+    assert not m.image_encoder._forward_hooks

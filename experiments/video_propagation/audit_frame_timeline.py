@@ -8,6 +8,7 @@ import pyarrow.parquet as pq
 from PIL import Image
 from select_propagation_frames import select
 from analyze_adapter_grid import ROOT
+from experiments.common.camus import legacy_training_frames
 
 CFG = ROOT / "configurations"
 
@@ -36,7 +37,7 @@ def parity():
             member = next(name for name in candidates if name in archive.namelist())
             sources[job] = archive.read(member).decode()
         saved.write_text(sources[job])
-    sources["local"] = Path(__file__).with_name("train_feature_adapters.py").read_text()
+
     evidence = {}
     for job, src in sources.items():
         fs = {x.name: x for x in ast.parse(src).body if isinstance(x, ast.FunctionDef)}
@@ -46,7 +47,7 @@ def parity():
         evidence[job] = hashlib.sha256(
             ast.dump(ast.Module(body=code, type_ignores=[])).encode()
         ).hexdigest()
-    assert len(evidence) == 5 and len(set(evidence.values())) == 1, evidence
+    assert len(evidence) == 4 and len(set(evidence.values())) == 1, evidence
     (CFG / "sequence_policy_hashes.json").write_text(json.dumps(evidence, indent=2))
 
 
@@ -87,6 +88,7 @@ def audit():
             ids = [r["frame_index"] for r in rows]
             start, end = [ids.index(r["frame_index"]) for r in (ed, es)]
             legacy = ids[start : end + 1] if start < end else ids[end : start + 1][::-1]
+            assert legacy == [r["frame_index"] for r in legacy_training_frames(rows,ed,es)]
             images, unique = select(rows, ed, es, "sequential")
 
             def pixels(blob):

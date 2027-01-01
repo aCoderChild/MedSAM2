@@ -5,6 +5,7 @@ import torch, json, sys, os, hashlib
 import numpy as np, pandas as pd
 from pathlib import Path
 from select_propagation_frames import select
+from experiments.common.metrics import foreground_macro_dice
 from evaluate_unique_frame_grid import score, mask
 from instrument_memory_pathways import Trace, propagate
 from probe_anatomical_content import probes, grid
@@ -87,7 +88,7 @@ def outcomes(model, images, ed, es, a):
     y = mask(es)
     for (scheme, cell), pred in results.items():
         row = score(pred, es)
-        row["foreground_macro_dice"] = np.mean([row[k + "_dice"] for k in FG])
+        row["foreground_macro_dice"] = foreground_macro_dice(row)
         row["deformation"] = 1 - 2 * ((ed == y) & (y > 0)).sum() / (
             (ed > 0).sum() + (y > 0).sum()
         )

@@ -3,7 +3,7 @@ import base64,io,json,zipfile
 from pathlib import Path
 source=Path('experiments/representation'); target=Path('/tmp/medsam2_phase_ii23_upload'); target.mkdir(parents=True,exist_ok=True); b=io.BytesIO()
 with zipfile.ZipFile(b,'w',zipfile.ZIP_DEFLATED) as z:
- for root in ('sam2','efficient_track_anything'):
+ for root in ('sam2','efficient_track_anything','experiments/common'):
   for p in Path(root).rglob('*.py'):z.write(p)
  for p in ('run_linear_probe.py','complementarity_config_latest.json','complementarity_pca.py','complementarity_driver.py','complementarity_matrix.py','run_complementarity.py'):z.write(source/p)
  z.write('experiments/frame_matching/compare_feature_transforms.py');z.write('sam2/configs/sam2.1_hiera_t512.yaml');z.write('LICENSE')

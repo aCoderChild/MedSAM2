@@ -17,7 +17,7 @@ model_name = 'MedSAM2_latest.pt' if latest_model else 'MedSAM2_US_Heart.pt'
 model_sha = 'c92743b99f00d078bf32a3afcc38aaa9faf1c1692dffe3eaa7a90938c1991060' if latest_model else '295c0ff8912c99947c364287bbecd1cd36963f0c0ac67a042d292f0dedf8d933'
 buf=io.BytesIO()
 with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
-    for root in ('sam2','efficient_track_anything'):
+    for root in ('sam2','efficient_track_anything','experiments/common'):
         for p in sorted(Path(root).rglob('*.py')):
             if not p.name.startswith('.'):
                 z.write(p)
