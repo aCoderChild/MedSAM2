@@ -70,7 +70,7 @@ conditioning ED frame is excluded from both primary propagation protocols.
 
 Each run reports frame-level mean and standard deviation, median, IQR, and
 video mean. The CSV retains patient identifiers for paired patient-level
-comparisons. Use `tools/paired_compare.py A.csv B.csv` for a bootstrap 95%
+comparisons. Use `tools/compare_camus_patient_metrics.py A.csv B.csv` for a bootstrap 95%
 confidence interval on paired patient-level metric differences.
 
 The current inference outputs were corrected for the two views whose verified

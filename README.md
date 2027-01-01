@@ -1,4 +1,6 @@
 # MedSAM2
+
+This repository also contains a CAMUS research workflow on anatomical representations and native video propagation. Start with the [research experiment guide](experiments/README.md) and [source-code map](docs/RESEARCH_CODE_MAP.md). Original MedSAM2 installation and citation instructions are preserved below.
 <div align="center">
 
 <img src="https://github.com/user-attachments/assets/18937bf5-619d-4ae6-a64c-d9900369a7e0" alt="MedSAM2 - Logo" width="30%">
