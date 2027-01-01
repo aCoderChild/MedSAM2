@@ -1,6 +1,11 @@
 """Audit the actual historical slices, including reverse ED to ES order."""
 
-import ast, base64, io, json, zipfile, hashlib
+import ast
+import base64
+import io
+import json
+import zipfile
+import hashlib
 from pathlib import Path
 from collections import defaultdict
 import pandas as pd
@@ -88,7 +93,9 @@ def audit():
             ids = [r["frame_index"] for r in rows]
             start, end = [ids.index(r["frame_index"]) for r in (ed, es)]
             legacy = ids[start : end + 1] if start < end else ids[end : start + 1][::-1]
-            assert legacy == [r["frame_index"] for r in legacy_training_frames(rows,ed,es)]
+            assert legacy == [
+                r["frame_index"] for r in legacy_training_frames(rows, ed, es)
+            ]
             images, unique = select(rows, ed, es, "sequential")
 
             def pixels(blob):

@@ -1,6 +1,8 @@
 """Phase III.2 source trace and training-only CAMUS reference bank."""
 
-import hashlib, json, sys
+import hashlib
+import json
+import sys
 from pathlib import Path
 import torch
 import torch.nn.functional as F
@@ -140,7 +142,6 @@ def bank(model, seqs, seed):
 
 
 def classify(train, val, y, z, hard):
-    import numpy as np
 
     train = F.normalize(train.float(), dim=1).cuda()
     val = F.normalize(val.float(), dim=1).cuda()

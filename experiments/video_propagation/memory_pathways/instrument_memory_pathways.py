@@ -1,9 +1,11 @@
 """Instance-local instrumentation for the 512 predictor in evaluation mode."""
 
-import math, tempfile, io
+import math
+import tempfile
+import io
 from pathlib import Path
 from contextlib import contextmanager
-import torch, numpy as np
+import torch
 import torch.nn.functional as F
 from PIL import Image
 from pathway_dependencies import base as base  # Set up the repository import path.
@@ -32,7 +34,11 @@ def reconstruct(layer, kw, indices):
 def instrument(model, a, query, write, trace=None, alternate=None):
     # alternate builds a second memory bank during P0 using exactly its masks and scores.
     previous = model.query_adapter
-    overrides = {k: vars(model)[k] for k in ('_apply_query_adapter','_encode_new_memory') if k in vars(model)}
+    overrides = {
+        k: vars(model)[k]
+        for k in ("_apply_query_adapter", "_encode_new_memory")
+        if k in vars(model)
+    }
     apply = model._apply_query_adapter
     encode = model._encode_new_memory
     hooks = []
@@ -56,17 +62,20 @@ def instrument(model, a, query, write, trace=None, alternate=None):
     model._encode_new_memory = memory
     try:
         if trace:
-            trace.install(model,a,hooks)
+            trace.install(model, a, hooks)
         yield
     finally:
         for h in hooks:
             h.remove()
         del model._apply_query_adapter, model._encode_new_memory
-        for key,value in overrides.items(): setattr(model,key,value)
+        for key, value in overrides.items():
+            setattr(model, key, value)
         model.set_query_adapter(previous)
 
 
 from experiments.common.metrics import decode_objects as decode
+
+
 def history(state, es, alternate=None, anchor=False):
     hist = {
         k: {i: dict(v) for i, v in bank.items() if i < es and (not anchor or i == 0)}
@@ -200,10 +209,14 @@ class Trace:
         # Record handles immediately so partial registration can unwind safely.
         hooks.append(m.image_encoder.register_forward_hook(raw))
         hooks.append(m.memory_encoder.register_forward_hook(encode))
-        hooks.append(m.memory_attention.register_forward_pre_hook(before,with_kwargs=True))
-        hooks.append(m.memory_attention.register_forward_hook(after,with_kwargs=True))
+        hooks.append(
+            m.memory_attention.register_forward_pre_hook(before, with_kwargs=True)
+        )
+        hooks.append(m.memory_attention.register_forward_hook(after, with_kwargs=True))
         for layer in m.memory_attention.layers:
-            hooks.append(layer.cross_attn_image.register_forward_hook(cross,with_kwargs=True))
+            hooks.append(
+                layer.cross_attn_image.register_forward_hook(cross, with_kwargs=True)
+            )
         if a is not None:
             hooks.append(a.norm.register_forward_pre_hook(norm))
             hooks.append(a.register_forward_hook(branch))

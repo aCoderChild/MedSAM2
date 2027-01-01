@@ -1,10 +1,14 @@
 """Collect private job outputs, validate against the run plan, and summarize."""
 
-import hashlib, json, shutil, sys, zipfile
+import hashlib
+import json
+import shutil
+import sys
+import zipfile
 from pathlib import Path
 import pandas as pd
 import torch
-from analyze_adapter_grid import ROOT, A, C, P, W, N, DICE
+from analyze_adapter_grid import ROOT, A, C, P, W, N
 from probe_feature_geometry import SHA
 from feature_adapters import build_adapter
 
@@ -63,7 +67,7 @@ def collect(batch, folder):
         ]
         for r in frames[frames.p_holm.notna()].itertuples():
             text.append(
-                f"- {r.target} minus {r.baseline} was {r.mean_difference*100:+.2f} pp [{r.ci95_low*100:+.2f}, {r.ci95_high*100:+.2f}] with adjusted p = {r.p_holm:.5g}."
+                f"- {r.target} minus {r.baseline} was {r.mean_difference * 100:+.2f} pp [{r.ci95_low * 100:+.2f}, {r.ci95_high * 100:+.2f}] with adjusted p = {r.p_holm:.5g}."
             )
         assert len(text) == 6
         (result / "RESULTS.md").write_text("\n".join(text))
@@ -74,7 +78,7 @@ def collect(batch, folder):
             index=False, name=None
         )
     )
-    for m in ([C] if batch == "m2" else [A, W]):
+    for m in [C] if batch == "m2" else [A, W]:
         name = f"{m}_seed{seed}"
         src = folder / "checkpoints" / name
         state = torch.load(src / "last.pt", map_location="cpu", weights_only=True)

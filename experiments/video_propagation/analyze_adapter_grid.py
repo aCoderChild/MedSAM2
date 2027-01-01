@@ -4,10 +4,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import sys
-sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from experiments.common.patient_statistics import estimate,average_views,average_seeds
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from experiments.common.patient_statistics import estimate, average_views, average_seeds
 from experiments.common.metrics import FOREGROUND as FG
-import argparse, json
+import argparse
+import json
 
 ROOT = Path("outputs/native_propagation/phase_iii2")
 N = "M0_native"
@@ -98,7 +100,7 @@ def analyze(frame, seeds, out):
     for name in [C, P, A, W]:
         names = [f"{name}_seed{s}" for s in seeds]
         if all(k in groups for k in names):
-            groups[name] = average_seeds(groups,names)
+            groups[name] = average_seeds(groups, names)
     if C not in groups or P not in groups:
         raise ValueError("Mismatched seed sets")
     if "M1_identity" in groups and not groups[N].equals(groups["M1_identity"]):

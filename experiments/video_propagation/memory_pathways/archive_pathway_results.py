@@ -1,6 +1,10 @@
 """Refresh measured summaries only. Keep raw data, weights and logs outside archive."""
 
-import sys, platform, hashlib, json, zipfile
+import sys
+import platform
+import hashlib
+import json
+import zipfile
 from pathlib import Path
 from importlib.metadata import version
 import pandas as pd
@@ -76,7 +80,7 @@ def refresh():
         ]
         for r in d[(d.metric == DICE) & (d.view == "both")].itertuples():
             rows.append(
-                f"- {r.mode} {r.contrast} {100*r.mean_difference:+.2f} [{100*r.ci95_low:.2f}, {100*r.ci95_high:.2f}]"
+                f"- {r.mode} {r.contrast} {100 * r.mean_difference:+.2f} [{100 * r.ci95_low:.2f}, {100 * r.ci95_high:.2f}]"
             )
         (OUT / "INTERVENTION_RESULTS.md").write_text("\n".join(rows))
     tmp = OUT / "research.tmp"

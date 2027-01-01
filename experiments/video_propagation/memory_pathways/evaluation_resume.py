@@ -1,6 +1,7 @@
 """Only reuse complete protocol blocks for identical code and model state."""
 
-import hashlib, json
+import hashlib
+import json
 from pathlib import Path
 import torch
 
@@ -10,7 +11,7 @@ def fingerprint(model):
     for key, x in sorted(model.state_dict().items()):
         h.update(str((key, x.dtype, x.shape)).encode())
         h.update(x.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy())
-    for folder in ("sam2", "experiments/video_propagation","experiments/common"):
+    for folder in ("sam2", "experiments/video_propagation", "experiments/common"):
         for f in sorted(Path(folder).rglob("*.py")):
             h.update(f.read_bytes())
     return h.hexdigest()

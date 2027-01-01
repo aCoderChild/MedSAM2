@@ -1,6 +1,8 @@
 """Exploratory patient contrasts on validation only."""
 
-import pandas as pd, numpy as np, json
+import pandas as pd
+import numpy as np
+import json
 from scipy.stats import spearmanr
 from pathway_dependencies import OUT, ROOT, C, P, N, A, W, FG, DICE
 from experiments.common.patient_statistics import estimate, average_seeds
@@ -218,7 +220,10 @@ def final():
             if N not in s:
                 continue
             for mode in [C, P, A, W]:
-                diff = average_seeds(s,[mode+"_seed"+str(i) for i in (17,29,41)]) - s[N]
+                diff = (
+                    average_seeds(s, [mode + "_seed" + str(i) for i in (17, 29, 41)])
+                    - s[N]
+                )
                 for metric in metrics:
                     if diff[metric].count() > 1:
                         results.append(

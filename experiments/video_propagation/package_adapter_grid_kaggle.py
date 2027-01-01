@@ -2,7 +2,11 @@
 
 from pathlib import Path
 from os import environ
-import argparse, base64, json, io, zipfile
+import argparse
+import base64
+import json
+import io
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
@@ -12,11 +16,16 @@ args = parser.parse_args()
 slug = "medsam2-camus-iii2-" + args.batch
 if args.resume:
     slug += "-resume" if not args.resume.endswith("-resume") else "-restart"
-target = Path(environ.get("MEDSAM_PACKAGE_DIR","/tmp")) / slug
+target = Path(environ.get("MEDSAM_PACKAGE_DIR", "/tmp")) / slug
 target.mkdir(exist_ok=True)
 buf = io.BytesIO()
 with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-    for folder in ["sam2", "efficient_track_anything","experiments/common", "experiments/video_propagation"]:
+    for folder in [
+        "sam2",
+        "efficient_track_anything",
+        "experiments/common",
+        "experiments/video_propagation",
+    ]:
         for path in sorted((ROOT / folder).rglob("*.py")):
             z.write(path, path.relative_to(ROOT))
     for path in (ROOT / "sam2/configs").glob("*.yaml"):
@@ -43,7 +52,9 @@ resume={args.resume!r}
 """
 if args.batch == "eval":
     # Carry only the user's five trained adapter states to their private worker.
-    import csv, hashlib, torch
+    import csv
+    import hashlib
+    import torch
 
     private = io.BytesIO()
     with zipfile.ZipFile(private, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -76,7 +87,9 @@ for name,digest in pins.items():
     paths=list(Path('/kaggle/input').glob('**/checkpoints/'+name+'/last.pt'))
     assert len(paths)==1 and hashlib.sha256(paths[0].read_bytes()).hexdigest()==digest, name
 """
-body = (ROOT / "experiments/video_propagation/adapter_grid_notebook_cell.py").read_text()
+body = (
+    ROOT / "experiments/video_propagation/adapter_grid_notebook_cell.py"
+).read_text()
 cells = [
     dict(
         cell_type="code",

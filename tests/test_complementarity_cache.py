@@ -1,20 +1,10 @@
 import numpy as np
-from pathlib import Path
 from experiments.common.feature_cache import write_metadata, validate_cache
 
 
 def test_cache_metadata_roundtrip(tmp_path):
     ck = tmp_path / "checkpoint.pt"
     ck.write_bytes(b"checkpoint")
-    rows = [
-        {
-            "split": "train",
-            "patient_id": "patient0001",
-            "view": "2CH",
-            "phase": "ED",
-            "frame_index": 0,
-        }
-    ]
     shapes = {"fpn0": (1, 256, 32, 32), "labels512": (1, 512, 512)}
     meta = {
         "checkpoint": str(ck),

@@ -1,16 +1,32 @@
 from pathway_dependencies import DICE, FG
 from analyze_pathway_interventions import factorial
-import pandas as pd, numpy as np, pytest
+import pandas as pd
+import numpy as np
+import pytest
 
 
 def test_cells(tmp_path, monkeypatch):
     import analyze_pathway_interventions
 
     monkeypatch.setattr(analyze_pathway_interventions, "OUT", tmp_path)
-    monkeypatch.setattr(analyze_pathway_interventions,"ROOT",tmp_path)
-    (tmp_path/"configurations").mkdir()
-    base=pd.DataFrame([dict(patient_id=f"subject{i}",view=v,protocol="sequential",frame_policy="unique_ed_es_v1",frame_ids="0,1",frame_sha256=f"fixture{i}",n_frames=2) for i in range(50) for v in ("2CH","4CH")])
-    base.to_csv(tmp_path/"configurations/evaluation_frames.csv",index=False)
+    monkeypatch.setattr(analyze_pathway_interventions, "ROOT", tmp_path)
+    (tmp_path / "configurations").mkdir()
+    base = pd.DataFrame(
+        [
+            dict(
+                patient_id=f"subject{i}",
+                view=v,
+                protocol="sequential",
+                frame_policy="unique_ed_es_v1",
+                frame_ids="0,1",
+                frame_sha256=f"fixture{i}",
+                n_frames=2,
+            )
+            for i in range(50)
+            for v in ("2CH", "4CH")
+        ]
+    )
+    base.to_csv(tmp_path / "configurations/evaluation_frames.csv", index=False)
     base["deformation"] = np.arange(100) / 100.0
     rows = []
     for s in (17, 29, 41):
@@ -34,7 +50,9 @@ def test_cells(tmp_path, monkeypatch):
 
 
 def test_recovery(tmp_path):
-    import evaluation_resume, torch, pytest
+    import evaluation_resume
+    import torch
+    import pytest
 
     model = torch.nn.Linear(2, 2)
     sig = evaluation_resume.fingerprint(model)

@@ -1,11 +1,15 @@
 """Private GPU worker. Output only reduced diagnostics and prediction scores."""
 
-from pathway_dependencies import base, N, C, P, A, W, FG, adapter
-import torch, json, sys, os, hashlib
-import numpy as np, pandas as pd
+from pathway_dependencies import base, N, C, P, A, W, adapter
+import torch
+import json
+import sys
+import hashlib
+import numpy as np
+import pandas as pd
 from pathlib import Path
 from select_propagation_frames import select
-from experiments.common.run_state import signature,training_inputs
+from experiments.common.run_state import signature, training_inputs
 from experiments.common.feature_cache import digest
 from experiments.common.metrics import foreground_macro_dice
 from evaluate_unique_frame_grid import score, mask
@@ -136,7 +140,15 @@ def main(out, seed):
         if a is not None:
             for tensor in a.state_dict().values():
                 weights.update(tensor.detach().cpu().contiguous().numpy().tobytes())
-        key = signature("unique_ed_es_v1",name,seed,idx.tolist(),inputs,base.SHA,weights.hexdigest())
+        key = signature(
+            "unique_ed_es_v1",
+            name,
+            seed,
+            idx.tolist(),
+            inputs,
+            base.SHA,
+            weights.hexdigest(),
+        )
         info = target / "inputs.json"
         marker = target / "complete.json"
         if info.exists():
@@ -148,7 +160,11 @@ def main(out, seed):
             info.write_text(json.dumps(dict(signature=key)))
         if marker.exists():
             saved = json.loads(marker.read_text())
-            if saved["signature"]!=key or not saved["files"] or any(digest(target / f)!=sha for f,sha in saved["files"].items()):
+            if (
+                saved["signature"] != key
+                or not saved["files"]
+                or any(digest(target / f) != sha for f, sha in saved["files"].items())
+            ):
                 raise ValueError(f"Invalid intervention outputs in {target}")
             continue
         bank = {}
@@ -198,9 +214,24 @@ def main(out, seed):
         probes(bank, target, "cuda")
         probes(reads, target / "es_reads", "cuda", reads_only=True)
         save(pd.DataFrame(att), target / "attention.csv")
-        files = {str(f.relative_to(target)):digest(f) for f in target.rglob("*") if f.is_file() and f.suffix!=".tmp"}
-        tmp=marker.with_suffix(".tmp")
-        tmp.write_text(json.dumps(dict(name=name,validation=100,train=40,indices=idx.tolist(),signature=key,files=files)))
+        files = {
+            str(f.relative_to(target)): digest(f)
+            for f in target.rglob("*")
+            if f.is_file() and f.suffix != ".tmp"
+        }
+        tmp = marker.with_suffix(".tmp")
+        tmp.write_text(
+            json.dumps(
+                dict(
+                    name=name,
+                    validation=100,
+                    train=40,
+                    indices=idx.tolist(),
+                    signature=key,
+                    files=files,
+                )
+            )
+        )
         tmp.replace(marker)
 
 

@@ -1,7 +1,8 @@
 """Frozen image maps and a small, versioned NPY manifest for endpoint studies."""
 
 from pathlib import Path
-import hashlib, json
+import hashlib
+import json
 import numpy as np
 import torch
 
@@ -120,14 +121,19 @@ def write_metadata(cache_dir, metadata, filename="cache_metadata.json"):
     tmp.write_text(json.dumps(dict(metadata, complete=True), indent=2))
     tmp.replace(path)
 
-def pooled_manifest(cfg,rows):
-    shapes={k:(len(rows),256,32,32) for k in ("fpn0","fpn1","fpn2")}
-    shapes["labels512"]=(len(rows),512,512)
-    expected=manifest(cfg,rows,shapes)
-    if expected["resolution"]!=512:raise ValueError("Expected 512px inputs")
-    expected.update(grid=32,dtype="float16",manual_only=True)
+
+def pooled_manifest(cfg, rows):
+    shapes = {k: (len(rows), 256, 32, 32) for k in ("fpn0", "fpn1", "fpn2")}
+    shapes["labels512"] = (len(rows), 512, 512)
+    expected = manifest(cfg, rows, shapes)
+    if expected["resolution"] != 512:
+        raise ValueError("Expected 512px inputs")
+    expected.update(grid=32, dtype="float16", manual_only=True)
     return expected
 
-def require_pooled_cache(cache,cfg,rows):
-    if not validate_cache(cache,pooled_manifest(cfg,rows),"metadata.json"):
-        raise ValueError("Incomplete or incompatible pooled cache. Keep legacy caches separate.")
+
+def require_pooled_cache(cache, cfg, rows):
+    if not validate_cache(cache, pooled_manifest(cfg, rows), "metadata.json"):
+        raise ValueError(
+            "Incomplete or incompatible pooled cache. Keep legacy caches separate."
+        )

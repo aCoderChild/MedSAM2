@@ -1,6 +1,11 @@
 """Bounded private Kaggle queue. Never re-submit completed configurations."""
 
-import datetime as dt, json, subprocess, sys, time, fcntl
+import datetime as dt
+import json
+import subprocess
+import sys
+import time
+import fcntl
 from pathlib import Path
 from collect_adapter_job_results import ROOT, collect, archive
 from kaggle import api
@@ -63,7 +68,11 @@ def push(batch, resume=None):
     message("Remaining GPU seconds after reservations", remaining, refresh)
     if remaining <= 0:
         raise PendingQuota(refresh)
-    cmd = [sys.executable, "experiments/video_propagation/package_adapter_grid_kaggle.py", batch]
+    cmd = [
+        sys.executable,
+        "experiments/video_propagation/package_adapter_grid_kaggle.py",
+        batch,
+    ]
     if resume:
         cmd += ["--resume", resume]
     folder = Path(call(*cmd).strip().splitlines()[-1])
@@ -93,7 +102,11 @@ def advance():
         if s == "RUNNING":
             try:
                 subprocess.run(
-                    [sys.executable, "experiments/video_propagation/stream_kaggle_progress.py", slug],
+                    [
+                        sys.executable,
+                        "experiments/video_propagation/stream_kaggle_progress.py",
+                        slug,
+                    ],
                     timeout=20,
                     stderr=subprocess.DEVNULL,
                 )

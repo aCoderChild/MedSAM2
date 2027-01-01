@@ -7,7 +7,9 @@ decoder are used directly. Only the current-query adapter is trainable.
 
 from __future__ import annotations
 
-import argparse, hashlib, json
+import argparse
+import hashlib
+import json
 from pathlib import Path
 import numpy as np
 import torch
@@ -26,7 +28,7 @@ from train_feature_adapters import (
 
 def sequence_loss(model, seq, ed, es, device, amp_enabled=True):
     """One frozen encoder call per frame, independent native memory per object."""
-    frames=legacy_training_frames(seq,ed,es)
+    frames = legacy_training_frames(seq, ed, es)
     memory = {"cond_frame_outputs": {}, "non_cond_frame_outputs": {}}
 
     def masks(row):
@@ -36,8 +38,11 @@ def sequence_loss(model, seq, ed, es, device, amp_enabled=True):
         final = t == len(frames) - 1
         # A new autocast scope per step prevents cached no-grad weight casts
         # from being used for the differentiable ES forward.
-        with torch.set_grad_enabled(final and torch.is_grad_enabled()), torch.autocast(
-            device_type=device.type, dtype=torch.float16, enabled=amp_enabled
+        with (
+            torch.set_grad_enabled(final and torch.is_grad_enabled()),
+            torch.autocast(
+                device_type=device.type, dtype=torch.float16, enabled=amp_enabled
+            ),
         ):
             feats, pos, sizes = frame_features(model, image_tensor(row, device))
             result = model.track_step(
@@ -65,8 +70,11 @@ def sequence_loss(model, seq, ed, es, device, amp_enabled=True):
 
 
 from experiments.common import run_state
-def save_progress(path,state):
-    run_state.save_state(state,path)
+
+
+def save_progress(path, state):
+    run_state.save_state(state, path)
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -117,13 +125,15 @@ def main():
         sequences=[key for key, *_ in seqs],
         config=args.config,
         amp=device.type == "cuda" and not args.no_amp,
-        protocol="batched_pilot_v1",inputs=run_state.training_inputs(args.config,seqs),
+        protocol="batched_pilot_v1",
+        inputs=run_state.training_inputs(args.config, seqs),
     )
     scaler = torch.amp.GradScaler("cuda", enabled=spec["amp"], init_scale=1024)
-    marker=output/"complete.json"
-    key=run_state.signature(spec)
-    log=output/"training_history.json"
-    if run_state.completed(marker,key,last,log):return
+    marker = output / "complete.json"
+    key = run_state.signature(spec)
+    log = output / "training_history.json"
+    if run_state.completed(marker, key, last, log):
+        return
     history = []
     if last.exists():
         saved = torch.load(last, map_location="cpu", weights_only=True)
@@ -135,7 +145,7 @@ def main():
         opt.load_state_dict(saved["optimizer"])
         scaler.load_state_dict(saved["scaler"])
         history = saved["history"]
-        run_state.verify_steps(history,seqs,args.epochs)
+        run_state.verify_steps(history, seqs, args.epochs)
         torch.set_rng_state(saved["rng"])
         if device.type == "cuda":
             torch.cuda.set_rng_state(saved["cuda_rng"], device)
@@ -208,9 +218,10 @@ def main():
                 ),
                 flush=True,
             )
-    if len(history)!=total:raise ValueError("Incomplete training")
+    if len(history) != total:
+        raise ValueError("Incomplete training")
     log.write_text(json.dumps(history))
-    run_state.finish(marker,key,last,log)
+    run_state.finish(marker, key, last, log)
     print(args.mode, args.seed, "complete", len(history), flush=True)
 
 

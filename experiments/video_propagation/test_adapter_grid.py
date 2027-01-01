@@ -147,7 +147,8 @@ def test_cached_raw_feature_expands_per_object():
 
 def test_score_precision_and_recall():
     import evaluate_unique_frame_grid as e
-    import io, numpy as np
+    import io
+    import numpy as np
     from PIL import Image
 
     y = np.zeros((20, 20), dtype=np.uint8)
@@ -199,34 +200,56 @@ def test_grid_rejects_mixed_rows():
             s.validate_grid(d, manifest)
 
 
-def test_independent_resume_and_frozen_weights(tmp_path,monkeypatch):
-    import sys,pytest
+def test_independent_resume_and_frozen_weights(tmp_path, monkeypatch):
+    import sys
+    import pytest
     import train_feature_adapters as t
     from torch import nn
+
     class Toy(nn.Module):
         def __init__(self):
             super().__init__()
-            self.base=nn.Linear(1,1)
-        def set_query_adapter(self,a):
-            self.query_adapter=a
-    monkeypatch.setattr(t,"build_sam2_video_predictor",lambda *args,**kwargs:Toy())
-    row={"image":{"bytes":b"cine"},"frame_index":0}
-    monkeypatch.setattr(t,"load_sequences",lambda root:[((str(i),"2CH"),[row],row,row) for i in range(2)])
-    steps=[]
-    def loss(model,*args,**kwargs):
+            self.base = nn.Linear(1, 1)
+
+        def set_query_adapter(self, a):
+            self.query_adapter = a
+
+    monkeypatch.setattr(t, "build_sam2_video_predictor", lambda *args, **kwargs: Toy())
+    row = {"image": {"bytes": b"cine"}, "frame_index": 0}
+    monkeypatch.setattr(
+        t,
+        "load_sequences",
+        lambda root: [((str(i), "2CH"), [row], row, row) for i in range(2)],
+    )
+    steps = []
+
+    def loss(model, *args, **kwargs):
         assert all(not p.requires_grad for p in model.base.parameters())
         steps.append(1)
         return model.query_adapter.gamma.square()
-    monkeypatch.setattr(t,"sequence_loss",loss)
-    ck=tmp_path/"base"
+
+    monkeypatch.setattr(t, "sequence_loss", loss)
+    ck = tmp_path / "base"
     ck.write_bytes(b"fixture")
-    args=["train","--mode","M2_coarse","--checkpoint",str(ck),"--device","cpu","--output-root",str(tmp_path),"--verify-update"]
-    monkeypatch.setattr(sys,"argv",args+["--stop-after","1"])
+    args = [
+        "train",
+        "--mode",
+        "M2_coarse",
+        "--checkpoint",
+        str(ck),
+        "--device",
+        "cpu",
+        "--output-root",
+        str(tmp_path),
+        "--verify-update",
+    ]
+    monkeypatch.setattr(sys, "argv", args + ["--stop-after", "1"])
     t.main()
-    assert len(steps)==3 and not (tmp_path/"complete.json").exists()
-    monkeypatch.setattr(sys,"argv",args)
+    assert len(steps) == 3 and not (tmp_path / "complete.json").exists()
+    monkeypatch.setattr(sys, "argv", args)
     t.main()
     t.main()
-    assert len(steps)==6 and (tmp_path/"complete.json").exists()
-    row["image"]["bytes"]=b"changed"
-    with pytest.raises(ValueError):t.main()
+    assert len(steps) == 6 and (tmp_path / "complete.json").exists()
+    row["image"]["bytes"] = b"changed"
+    with pytest.raises(ValueError):
+        t.main()

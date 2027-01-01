@@ -1,15 +1,50 @@
 """Package private Kaggle Phase II.2-II.3 controlled temporal analysis."""
-import base64,io,json,zipfile
+
+import base64
+import io
+import json
+import zipfile
 from pathlib import Path
 from os import environ
-source=Path('experiments/representation'); target=Path(environ.get('MEDSAM_PACKAGE_DIR','/tmp')) / Path('medsam2_phase_ii23_upload'); target.mkdir(parents=True,exist_ok=True); b=io.BytesIO()
-with zipfile.ZipFile(b,'w',zipfile.ZIP_DEFLATED) as z:
- for root in ('sam2','efficient_track_anything','experiments/common'):
-  for p in Path(root).rglob('*.py'):z.write(p)
- for p in ('run_linear_probe.py','complementarity_config_latest.json','complementarity_pca.py','complementarity_driver.py','complementarity_matrix.py','run_complementarity.py'):z.write(source/p)
- z.write('experiments/frame_matching/compare_feature_transforms.py');z.write('sam2/configs/sam2.1_hiera_t512.yaml');z.write('LICENSE')
-blob=base64.b64encode(b.getvalue()).decode()
-cells=[{'cell_type':'markdown','metadata':{},'source':['# Phase II.2-II.3 · Controlled temporal utility\n','MedSAM2 Latest. Validation patients only. No native-memory intervention is run in this notebook.\n']},{'cell_type':'code','execution_count':None,'metadata':{},'outputs':[],'source':f'''import os,sys,subprocess,io,zipfile,base64,tempfile,hashlib,json
+
+source = Path("experiments/representation")
+target = Path(environ.get("MEDSAM_PACKAGE_DIR", "/tmp")) / Path(
+    "medsam2_phase_ii23_upload"
+)
+target.mkdir(parents=True, exist_ok=True)
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+    for root in ("sam2", "efficient_track_anything", "experiments/common"):
+        for p in Path(root).rglob("*.py"):
+            z.write(p)
+    for p in (
+        "run_linear_probe.py",
+        "complementarity_config_latest.json",
+        "complementarity_pca.py",
+        "complementarity_driver.py",
+        "complementarity_matrix.py",
+        "run_complementarity.py",
+    ):
+        z.write(source / p)
+    z.write("experiments/frame_matching/compare_feature_transforms.py")
+    z.write("sam2/configs/sam2.1_hiera_t512.yaml")
+    z.write("LICENSE")
+blob = base64.b64encode(b.getvalue()).decode()
+cells = [
+    {
+        "cell_type": "markdown",
+        "metadata": {},
+        "source": [
+            "# Phase II.2-II.3 · Controlled temporal utility\n",
+            "MedSAM2 Latest. Validation patients only. No native-memory intervention is run in this notebook.\n",
+        ],
+    },
+    {
+        "cell_type": "code",
+        "execution_count": None,
+        "metadata": {},
+        "outputs": [],
+        "source": f'''import os,sys,subprocess,io,zipfile,base64,tempfile,hashlib,json
 from pathlib import Path
 root=Path(tempfile.mkdtemp(prefix="medsam2-phase-ii23-"));os.chdir(root)
 with zipfile.ZipFile(io.BytesIO(base64.b64decode("{blob}"))) as z:z.extractall()
@@ -19,10 +54,57 @@ from huggingface_hub import hf_hub_download
 Path("checkpoints").mkdir(exist_ok=True)
 ck=Path(hf_hub_download("wanglab/MedSAM2",filename="MedSAM2_latest.pt",revision="e4a6f35edd7e091619cbc0750f462f1574e23955",local_dir="checkpoints",repo_type="model"));assert hashlib.sha256(ck.read_bytes()).hexdigest()=="c92743b99f00d078bf32a3afcc38aaa9faf1c1692dffe3eaa7a90938c1991060"
 for split in ("train","validation"):hf_hub_download("MedOtter/CAMUS",filename=f"ed_es/{{split}}-00000-of-00001.parquet",revision="6120b33470ab6af797c82922ab1f7e2262a36815",local_dir="data/CAMUS",repo_type="dataset")
-'''.splitlines(True)},{'cell_type':'code','execution_count':None,'metadata':{},'outputs':[],'source':'''from run_complementarity import pooled_cache
+'''.splitlines(True),
+    },
+    {
+        "cell_type": "code",
+        "execution_count": None,
+        "metadata": {},
+        "outputs": [],
+        "source": """from run_complementarity import pooled_cache
 from run_linear_probe import rows_from_camus
 cfg=json.loads(Path("experiments/representation/complementarity_config_latest.json").read_text());cfg["checkpoint"]="checkpoints/MedSAM2_latest.pt";cfg["dataset_root"]="data/CAMUS";rows=rows_from_camus("data/CAMUS");cache,meta=pooled_cache(cfg,Path("/kaggle/working/outputs/temporal_correspondence/ii23"),"cuda",rows);print(meta)
-'''.splitlines(True)},{'cell_type':'code','execution_count':None,'metadata':{},'outputs':[],'source':'''subprocess.run([sys.executable,"-u","experiments/frame_matching/compare_feature_transforms.py","--config","experiments/representation/complementarity_config_latest.json","--cache",str(cache),"--output-root","/kaggle/working/outputs/temporal_correspondence/ii23"],check=True)
-'''.splitlines(True)}]
-nb={'cells':cells,'nbformat':4,'nbformat_minor':5,'metadata':{'kernelspec':{'name':'python3','display_name':'Python 3','language':'python'},'accelerator':'GPU'}}
-(target/'medsam2-phase-ii23.ipynb').write_text(json.dumps(nb));(target/'kernel-metadata.json').write_text(json.dumps({'id':'bunnoob2005/medsam2-phase-ii23','title':'medsam2-phase-ii23','code_file':'medsam2-phase-ii23.ipynb','language':'python','kernel_type':'notebook','is_private':True,'enable_gpu':True,'enable_internet':True,'dataset_sources':[],'competition_sources':[],'kernel_sources':[]},indent=2));print(target)
+""".splitlines(True),
+    },
+    {
+        "cell_type": "code",
+        "execution_count": None,
+        "metadata": {},
+        "outputs": [],
+        "source": """subprocess.run([sys.executable,"-u","experiments/frame_matching/compare_feature_transforms.py","--config","experiments/representation/complementarity_config_latest.json","--cache",str(cache),"--output-root","/kaggle/working/outputs/temporal_correspondence/ii23"],check=True)
+""".splitlines(True),
+    },
+]
+nb = {
+    "cells": cells,
+    "nbformat": 4,
+    "nbformat_minor": 5,
+    "metadata": {
+        "kernelspec": {
+            "name": "python3",
+            "display_name": "Python 3",
+            "language": "python",
+        },
+        "accelerator": "GPU",
+    },
+}
+(target / "medsam2-phase-ii23.ipynb").write_text(json.dumps(nb))
+(target / "kernel-metadata.json").write_text(
+    json.dumps(
+        {
+            "id": "bunnoob2005/medsam2-phase-ii23",
+            "title": "medsam2-phase-ii23",
+            "code_file": "medsam2-phase-ii23.ipynb",
+            "language": "python",
+            "kernel_type": "notebook",
+            "is_private": True,
+            "enable_gpu": True,
+            "enable_internet": True,
+            "dataset_sources": [],
+            "competition_sources": [],
+            "kernel_sources": [],
+        },
+        indent=2,
+    )
+)
+print(target)

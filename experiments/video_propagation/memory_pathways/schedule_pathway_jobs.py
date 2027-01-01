@@ -1,6 +1,12 @@
 """Private, sequential follow-up workers gated by the verified unified grid."""
 
-import datetime as dt, json, sys, time, subprocess, shutil, fcntl, tempfile, hashlib, os
+import json
+import sys
+import time
+import subprocess
+import shutil
+import fcntl
+import tempfile
 from pathlib import Path
 from pathway_dependencies import OUT, ROOT, C, N, P, A, W
 import monitor_adapter_jobs as queue
@@ -10,7 +16,12 @@ def build(seed, resume=None):
     # Reuse the pinned restricted-download bootstrap and verified adapter-only payload.
     folder = Path(
         subprocess.check_output(
-            [sys.executable, "experiments/video_propagation/package_adapter_grid_kaggle.py", "eval"], text=True
+            [
+                sys.executable,
+                "experiments/video_propagation/package_adapter_grid_kaggle.py",
+                "eval",
+            ],
+            text=True,
         ).strip()
     )
     meta = json.loads((folder / "kernel-metadata.json").read_text())
@@ -113,10 +124,19 @@ def advance():
             assert (run / "attention.csv").stat().st_size > 200
         (folder / "verified").touch()
     subprocess.run(
-        [sys.executable, "experiments/video_propagation/memory_pathways/analyze_pathway_interventions.py", "--full"], check=True
+        [
+            sys.executable,
+            "experiments/video_propagation/memory_pathways/analyze_pathway_interventions.py",
+            "--full",
+        ],
+        check=True,
     )
     subprocess.run(
-        [sys.executable, "experiments/video_propagation/memory_pathways/plot_pathway_results.py"], check=True
+        [
+            sys.executable,
+            "experiments/video_propagation/memory_pathways/plot_pathway_results.py",
+        ],
+        check=True,
     )
     refresh()
     return True

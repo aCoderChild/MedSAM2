@@ -1,8 +1,11 @@
 """Paired ED/ES token banks, shared by cached and native analyses."""
 
-import json, torch, numpy as np, pandas as pd
+import json
+import torch
+import numpy as np
+import pandas as pd
 import torch.nn.functional as F
-from pathway_dependencies import OUT, ROOT, CACHE, base, C, P, adapter
+from pathway_dependencies import OUT, ROOT, CACHE, base, adapter
 
 
 def grid(mask):
@@ -115,7 +118,7 @@ def probes(data, out, device="cpu", reads_only=False):
                         "transfer",
                         "pred_fg",
                     ]
-                }
+                },
             )
             .reset_index()
         )

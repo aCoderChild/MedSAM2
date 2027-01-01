@@ -30,7 +30,7 @@ def compare():
                             anatomy=(["background"] + FG)[c],
                             view=view,
                             mode=m,
-                            **estimate(x, "background_fpr" if not c else metric)
+                            **estimate(x, "background_fpr" if not c else metric),
                         )
                     )
     r = pd.DataFrame(records)

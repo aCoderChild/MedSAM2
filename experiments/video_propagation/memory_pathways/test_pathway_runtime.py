@@ -1,4 +1,6 @@
-import io, torch, numpy as np
+import io
+import torch
+import numpy as np
 from PIL import Image
 from pathway_dependencies import adapter, base, C
 from instrument_memory_pathways import Trace, propagate
@@ -7,7 +9,15 @@ from instrument_memory_pathways import Trace, propagate
 import pytest
 from pathlib import Path
 
-@pytest.mark.skipif(not base.BASE.exists() or not Path("checkpoints/M2_coarse_seed17/last.pt").exists() or not Path("outputs/native_propagation/phase_iii2/configurations/verified.csv").exists(), reason="Requires local verified M2 and base checkpoint")
+
+@pytest.mark.skipif(
+    not base.BASE.exists()
+    or not Path("checkpoints/M2_coarse_seed17/last.pt").exists()
+    or not Path(
+        "outputs/native_propagation/phase_iii2/configurations/verified.csv"
+    ).exists(),
+    reason="Requires local verified M2 and base checkpoint",
+)
 def test_runtime():
     torch.set_num_threads(3)
     rng = np.random.default_rng(0)
@@ -44,7 +54,7 @@ if __name__ == "__main__":
     test_runtime()
 
 
-@pytest.mark.skipif(not base.BASE.exists(),reason="Requires local base checkpoint")
+@pytest.mark.skipif(not base.BASE.exists(), reason="Requires local base checkpoint")
 def test_attention_and_reads(tmp_path):
     torch.set_num_threads(3)
     from evaluate_memory_interventions import attention, summarize
@@ -102,12 +112,16 @@ def test_failed_hook_install_restores_model():
     from types import SimpleNamespace
 
     previous = object()
-    m=SimpleNamespace(query_adapter=previous,image_encoder=torch.nn.Identity(),
-        _apply_query_adapter=object(),_encode_new_memory=object())
-    m.set_query_adapter=lambda a:setattr(m,"query_adapter",a)
-    before=vars(m).copy()
+    m = SimpleNamespace(
+        query_adapter=previous,
+        image_encoder=torch.nn.Identity(),
+        _apply_query_adapter=object(),
+        _encode_new_memory=object(),
+    )
+    m.set_query_adapter = lambda a: setattr(m, "query_adapter", a)
+    before = vars(m).copy()
     with pytest.raises(AttributeError, match="memory_encoder"):
-        with instrument(m,None,False,False,Trace(2,torch.arange(32))):
+        with instrument(m, None, False, False, Trace(2, torch.arange(32))):
             pytest.fail("Incomplete trace must fail")
-    assert vars(m)==before
+    assert vars(m) == before
     assert not m.image_encoder._forward_hooks

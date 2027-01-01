@@ -1,6 +1,8 @@
 """Fold fixed whitening into a pointwise affine control, then test the actual ordering."""
 
-import torch, json, numpy as np
+import torch
+import json
+import numpy as np
 from pathway_dependencies import OUT, CACHE, adapter, C, base
 from analyze_cached_feature_sources import bank
 import torch.nn.functional as F

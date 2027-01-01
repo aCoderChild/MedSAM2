@@ -1,6 +1,8 @@
 """Record only the experiment progress messages from an authenticated Kaggle stream."""
 
-import json, signal, sys
+import json
+import signal
+import sys
 from kaggle import api
 from kagglesdk.kernels.types.kernels_api_service import (
     ApiGetKernelSessionLogsStreamRequest,

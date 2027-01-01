@@ -1,11 +1,14 @@
 """Configuration registry for the complete Phase I.5 complementarity study."""
+
 from dataclasses import dataclass
+
 
 @dataclass(frozen=True)
 class ProbeSpec:
     name: str
     sources: tuple[str, ...]
     capacity_controlled: bool = False
+
 
 A_SPECS = (
     ProbeSpec("A1_fpn0_pooled", ("fpn0",)),
@@ -25,6 +28,7 @@ B_SPECS = (
 )
 SEEDS = (17, 29, 41)
 ALL_SPECS = A_SPECS + B_SPECS
+
 
 def train_run_count() -> int:
     # B1 reuses the A3 training run.

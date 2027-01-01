@@ -1,11 +1,13 @@
 """Generate paired validation plots without pooling protocols."""
 
-from pathway_dependencies import OUT, ROOT, C, P, A, W, N, DICE
+from pathway_dependencies import OUT, C, P, N
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import pandas as pd, numpy as np, json
+import pandas as pd
+import numpy as np
+import json
 
 dest = OUT / "figures"
 dest.mkdir(exist_ok=True)
