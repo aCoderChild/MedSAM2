@@ -1,36 +1,15 @@
-# Frozen multiscale representation pilot
+# What the image encoder represents
 
-This pilot extracts frozen MedSAM2 representations from five development CAMUS
-patients using only manually annotated ED and ES frames. It does not modify the
-SAM2/MedSAM2 architecture, checkpoint, baseline evaluator, or model weights.
+These frozen experiments do not change pretrained MedSAM2.
 
-Run from the repository root with the environment that contains torch, Hydra,
-pyarrow, scikit-learn, and matplotlib:
+| Study | Entry point | What it measures |
+|---|---|---|
+| Feature hierarchy | extract_frozen_features.py | Hiera, FPN and decoder-facing tensors; PCA maps |
+| Anatomical discriminability | analyze_discriminability.py | Token classification, hard background, similarity |
+| Dense linear probing | run_linear_probe.py | Anatomical segmentation accessible to linear heads |
+| Scale complementarity | run_complementarity.py | Single and mixed scales with capacity controls |
+| Feature geometry | run_feature_geometry_controls.py | PCA, whitening, rotation and channel shuffling |
 
-```bash
-.venv_medsam/bin/python experiments/representation/run_pilot.py \
-  --config experiments/representation/config.json
-```
+Historical reports: [extraction](FEATURE_EXTRACTION_REPORT.md), [discriminability](DISCRIMINABILITY_REPORT.md), [dense probing](LINEAR_PROBE_REPORT.md), [complementarity plan](MULTISCALE_COMPLEMENTARITY_PLAN.md). See [extraction guide](FEATURE_EXTRACTION.md), [discriminability guide](ANATOMICAL_DISCRIMINABILITY.md), [linear-probe guide](DENSE_LINEAR_PROBING.md) for commands.
 
-The primary configuration for current and future representation studies uses `MedSAM2_latest.pt`. Earlier pilot outputs using `MedSAM2_US_Heart.pt` are retained as historical preliminary observations. The default configuration uses `MedSAM2_latest.pt`,
-`sam2.1_hiera_t512.yaml`, `patient0001` through `patient0005`, the CAMUS
-training split, and ED/ES manual rows only. Add `--keep-features` to save
-compressed feature maps. Feature caches and outputs are ignored by Git.
-
-Representation locations are extracted separately:
-
-- `raw_hiera` contains all four Hiera stage outputs.
-- `pre_projection_fpn` contains the FPN outputs before decoder high-resolution
-  projections. This is the primary representation space.
-- `decoder_facing` contains `conv_s0(FPN level 0)`, `conv_s1(FPN level 1)`, and
-  the top-level image embedding consumed by the decoder/memory path.
-
-PCA is fit separately for every representation location over all pilot samples.
-Features are channel-standardized using the shared pilot statistics before PCA.
-PCA RGB display ranges are shared across frames within each location. Colors are
-not comparable across different representation spaces or locations.
-
-Outputs include `feature_manifest.csv`, `pca_manifest.csv`,
-`validation_checks.csv`, `metadata.json`, PCA maps, and ED/ES visualizations.
-The pilot must pass finite-value, alignment, determinism, unchanged-weight, and
-manual-only checks before any larger extraction is attempted.
+The complementarity cache, PCA, matrix and driver modules are shared infrastructure. Reference probe and Kaggle packagers retain original study settings. Early pilot/discriminability work used US Heart; later studies use Latest. Do not pool scores across checkpoints.
